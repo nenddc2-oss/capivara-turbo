@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Capivara Turbo</title>
+<meta name="claude:search" content="Capivara Turbo é um jogo de corrida sem fim no navegador, em três pistas, num calçadão de madeira à beira-rio ao pôr do sol. Você guia uma capivara que desvia de caixotes, barreiras e quiosques sobre rodas e pega moedas. Dá para jogar com a câmera (mão para os lados, cabeça para cima pula e para baixo agacha), pelo teclado ou deslizando o dedo. É um endless runner de pistas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#1a1238;color:#fff;font:16px/1.45 "Baloo 2",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#game{position:fixed;inset:0;display:block}
+.hidden{display:none!important}
+.panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(100% - 32px);max-width:460px;max-height:calc(100% - 32px);overflow:auto;background:rgba(26,15,58,.9);border:1px solid rgba(255,211,77,.25);border-radius:22px;padding:24px 22px;text-align:center;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+h1{margin:0;font-size:clamp(38px,9vw,54px);line-height:1.05;color:#ffd34d;font-weight:800}
+h2{margin:0 0 6px;font-size:32px;line-height:1.1;color:#ffd34d}
+p{margin:8px 0}
+.sub{color:#ffd9c2;font-size:17px}
+.btns{display:grid;gap:10px;margin-top:16px}
+button,select{font:inherit}
+button{min-height:48px;border:0;border-radius:14px;padding:0 20px;font-size:18px;font-weight:700;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+button.main{background:#ffd34d;color:#2a1650}
+button:hover{filter:brightness(1.08)}
+button:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ctl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;text-align:left;margin:14px auto 0;max-width:360px;font-size:15px;color:#efe6ff}
+.ctl b{color:#ffd34d;font-weight:700}
+.note{font-size:14px;color:#ffc2a8;margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.stats div{background:rgba(255,255,255,.08);border-radius:12px;padding:8px 4px}
+.stats b{display:block;font-size:26px;line-height:1.1;color:#ffd34d}
+.stats span{font-size:13px;color:#e4d8ff}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:12px 16px;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.5)}
+#hud .big{font-size:34px;font-weight:800;line-height:1}
+#hud .small{font-size:14px;color:#ffe3cf}
+#hud .r{text-align:right}
+#hud button{pointer-events:auto;min-height:40px;font-size:15px;padding:0 12px;margin-top:6px;background:rgba(26,15,58,.6)}
+#coinbox{font-size:26px;font-weight:800;color:#ffd34d;line-height:1}
+#cam{position:fixed;right:12px;bottom:12px;width:250px;background:rgba(26,15,58,.88);border-radius:16px;padding:8px;font-size:13px;line-height:1.3;color:#efe6ff}
+#cam canvas{width:100%;height:auto;border-radius:10px;display:block;background:#000}
+#camtxt{margin:6px 2px}
+#cam .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#cam button{min-height:36px;font-size:14px;padding:0 10px}
+#cam select{min-height:36px;border-radius:10px;border:0;background:rgba(255,255,255,.14);color:#fff;padding:0 6px;font-size:14px}
+#cam select option{color:#000}
+#calib{position:fixed;left:50%;top:18%;transform:translateX(-50%);width:calc(100% - 32px);max-width:520px;text-align:center;background:rgba(26,15,58,.85);border-radius:20px;padding:18px}
+#calib .n{font-size:64px;font-weight:800;color:#ffd34d;line-height:1}
+#pausebox{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);font-size:30px;font-weight:800;background:rgba(26,15,58,.85);padding:14px 24px;border-radius:16px;text-align:center}
+#pausebox div{font-size:15px;font-weight:500}
+body.camon #cam{left:0;top:0;bottom:0;right:auto;width:34vw;border-radius:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px;overflow:hidden}
+body.camon #cam canvas{flex:0 1 auto;width:100%;height:auto;max-height:calc(100% - 80px);object-fit:contain}
+@media(orientation:portrait){body.camon #cam{right:0;bottom:auto;width:auto;height:36vh}body.camon #cam canvas{width:auto;height:calc(36vh - 90px);max-height:none;margin:0 auto}}
+@media(max-width:600px){body:not(.camon) #cam{width:170px;font-size:12px}#hud .big{font-size:28px}.panel{padding:18px 16px}}
+@media(prefers-reduced-motion:reduce){.panel{backdrop-filter:none}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div><div class="big" id="score">0</div><div class="small" id="dist">0 m</div></div>
+  <div class="r"><div id="coinbox">● <span id="coins">0</span></div><div class="small">Recorde <span id="besthud">0</span></div><button id="mute" type="button">Som: ligado</button></div>
+</div>
+
+<div id="menu" class="panel">
+  <h1>Capivara Turbo</h1>
+  <p class="sub">Corra pelo calçadão, desvie dos obstáculos e pegue as moedas.</p>
+  <div class="ctl">
+    <b>Mão para o lado</b><span>muda de pista</span>
+    <b>Cabeça para cima</b><span>pula os caixotes</span>
+    <b>Cabeça para baixo</b><span>agacha sob as barreiras</span>
+    <b>Quiosques</b><span>só dá para desviar</span>
+  </div>
+  <div class="btns">
+    <button class="main" id="bCam" type="button">Jogar com a câmera</button>
+    <button id="bKey" type="button">Jogar com o teclado</button>
+  </div>
+  <p class="note" id="frameNote" hidden>Dentro do Claude a câmera fica bloqueada, no computador e no celular. Aqui dá para jogar com o teclado ou deslizando o dedo.</p>
+  <p class="note">Teclado: ← → ou A D mudam de pista, ↑ W ou espaço pula, ↓ S agacha, P pausa. No celular, deslize o dedo.</p>
+</div>
+
+<div id="camerr" class="panel hidden">
+  <h2>A câmera não abriu</h2>
+  <p id="camerrtxt"></p>
+  <div class="btns">
+    <button class="main" id="bErrKey" type="button">Jogar com o teclado</button>
+    <button id="bErrRetry" type="button">Tentar a câmera de novo</button>
+  </div>
+</div>
+
+<div id="loading" class="panel hidden">
+  <h2>Preparando a câmera</h2>
+  <p id="loadtxt">Pedindo permissão para usar a câmera…</p>
+</div>
+
+<div id="calib" class="hidden">
+  <div class="n" id="calibn">3</div>
+  <p id="calibtxt">Fique no meio, rosto para a tela, mão na frente do peito, e não se mexa.</p>
+</div>
+
+<div id="pausebox" class="hidden">Pausado<div>Aperte P ou toque para continuar</div></div>
+
+<div id="over" class="panel hidden">
+  <h2>Fim da corrida</h2>
+  <div class="stats">
+    <div><b id="oScore">0</b><span>pontos</span></div>
+    <div><b id="oCoins">0</b><span>moedas</span></div>
+    <div><b id="oDist">0</b><span>metros</span></div>
+  </div>
+  <p id="oBest" class="sub"></p>
+  <div class="btns">
+    <button class="main" id="bAgain" type="button">Correr de novo</button>
+    <button id="bMenu" type="button">Voltar ao início</button>
+  </div>
+  <p class="note" id="oCamHint" hidden>Ou levante a cabeça para correr de novo.</p>
+</div>
+
+<div id="cam" class="hidden">
+  <canvas id="prev" width="320" height="240"></canvas>
+  <div id="camtxt">Carregando…</div>
+  <div class="row">
+    <button id="bRecal" type="button">Recalibrar</button>
+    <label>Sensib. <select id="sens"><option value="0">baixa</option><option value="1" selected>média</option><option value="2">alta</option></select></label>
+  </div>
+</div>
+
+<video id="vid" playsinline muted hidden></video>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('game'), cx = cv.getContext('2d');
+const LW = 2.2, CAMZ = 7, CAMY = 2.8, FAR = 95, G = 32, JV = 11.5;
+const EDGE = 1.5 * LW + 0.6;
+let W = 0, H = 0, DPR = 1, F = 1, HOR = 0, camX = 0;
+let skyline = [];
+
+function rnd(seed){ let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function buildSkyline(){
+  const r = rnd(7); skyline = [];
+  let x = -0.2;
+  while (x < 1.2){ const w = 0.015 + r() * 0.04; skyline.push({x, w, h: 0.02 + r() * 0.09, win: r()}); x += w + r() * 0.008; }
+}
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  let ox = 0, oy = 0;
+  if (document.body.classList.contains('camon')){ if (W >= H){ ox = Math.round(W * 0.34); W -= ox; } else { oy = Math.round(H * 0.36); H -= oy; } }
+  cv.style.left = ox + 'px'; cv.style.top = oy + 'px';
+  const hd = document.getElementById('hud'); if (hd){ hd.style.left = ox + 'px'; hd.style.top = oy + 'px'; }
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  F = Math.min(1.25 * H, 0.95 * W);
+  HOR = H * (W > H * 1.1 ? 0.34 : 0.44);
+}
+window.addEventListener('resize', resize);
+resize(); buildSkyline();
+
+function P(x, y, z){ const dz = CAMZ - z, s = F / dz; return {x: W / 2 + (x - camX) * s, y: HOR + (CAMY - y) * s, s}; }
+function poly(pts, fill){ cx.beginPath(); cx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) cx.lineTo(pts[i].x, pts[i].y); cx.closePath(); cx.fillStyle = fill; cx.fill(); }
+function lerp(a, b, t){ return {x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t}; }
+function ell(x, y, rx, ry, fill){ cx.beginPath(); cx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2); cx.fillStyle = fill; cx.fill(); }
+
+/* ---------- state ---------- */
+const S = {mode: 'menu', speed: 16, dist: 0, coins: 0, lane: 0, px: 0, py: 0, vy: 0, slide: 0, jumpBuf: 0, objs: [], toNext: 10, crash: 0, shake: 0, anim: 0, best: 0, overAt: 0, flash: 0, pops: []};
+try { S.best = +localStorage.getItem('capivaraTurboBest') || 0; } catch (e) {}
+let muted = false;
+try { muted = localStorage.getItem('capivaraTurboMute') === '1'; } catch (e) {}
+
+function reset(){
+  Object.assign(S, {speed: 16, dist: 0, coins: 0, lane: 0, px: 0, py: 0, vy: 0, slide: 0, jumpBuf: 0, objs: [], toNext: 12, crash: 0, shake: 0, flash: 0, pops: []});
+  if (CAM.ready && CAM.handSeen) S.lane = CAM.zone;
+  S.px = S.lane * LW;
+}
+const score = () => Math.floor(S.dist / 2) + S.coins * 10;
+
+/* ---------- spawning ---------- */
+const CART_COLORS = [['#17a2a0', '#3cc7bf', '#0f7b78'], ['#4f6bed', '#7b91ff', '#3149b8'], ['#f08a24', '#ffb057', '#b8620f']];
+function makeObs(k, lane, z){
+  const x = lane * LW;
+  if (k === 'crate') return {t: k, lane, x, z, w: 0.8, d: 0.55, y0: 0, y1: 1.0};
+  if (k === 'bar') return {t: k, lane, x, z, w: 1.0, d: 0.22, y0: 1.15, y1: 1.75};
+  return {t: 'cart', lane, x, z: z - 3, w: 0.95, d: 3.6, y0: 0, y1: 2.3, col: CART_COLORS[Math.random() * 3 | 0]};
+}
+function spawnRow(z){
+  const lvl = Math.min(1, S.dist / 2500);
+  const kinds = [];
+  for (let i = 0; i < 3; i++){
+    if (Math.random() < 0.5 - 0.22 * lvl) kinds.push(null);
+    else { const r = Math.random(); kinds.push(r < 0.38 ? 'crate' : r < 0.68 ? 'bar' : 'cart'); }
+  }
+  if (kinds.every(k => k === 'cart')) kinds[Math.random() * 3 | 0] = null;
+  if (lvl < 0.25 && !kinds.includes(null)) kinds[Math.random() * 3 | 0] = null;
+  kinds.forEach((k, i) => { if (k) S.objs.push(makeObs(k, i - 1, z)); });
+  const free = [];
+  kinds.forEach((k, i) => { if (!k) free.push(i - 1); });
+  if (free.length && Math.random() < 0.7){
+    const ln = free[Math.random() * free.length | 0];
+    for (let j = 0; j < 5; j++) S.objs.push({t: 'coin', lane: ln, x: ln * LW, y: 0.75, z: z - j * 2.6, d: 0});
+  }
+  kinds.forEach((k, i) => {
+    if (k === 'crate' && Math.random() < 0.35)
+      for (let j = -2; j <= 2; j++) S.objs.push({t: 'coin', lane: i - 1, x: (i - 1) * LW, y: 0.75 + 1.5 * (1 - (j * j) / 5), z: z - j * 2.2, d: 0});
+  });
+}
+
+/* ---------- actions ---------- */
+function onGround(){ return S.py <= 0.001 && S.vy <= 0; }
+function jump(){
+  if (S.mode !== 'play') return;
+  if (onGround()){ S.vy = JV; S.slide = 0; beep('jump'); }
+  else S.jumpBuf = 0.18;
+}
+function slide(){
+  if (S.mode !== 'play') return;
+  if (S.slide <= 0) beep('slide');
+  S.slide = 0.8; S.jumpBuf = 0;
+  if (S.py > 0) S.vy = Math.min(S.vy, -18);
+}
+function moveLane(d){
+  if (S.mode !== 'play') return;
+  const n = Math.max(-1, Math.min(1, S.lane + d));
+  if (n !== S.lane){ S.lane = n; beep('lane'); }
+}
+function setLane(n){
+  if (S.mode !== 'play') return;
+  if (n !== S.lane){ S.lane = n; beep('lane'); }
+}
+
+/* ---------- update ---------- */
+function update(dt){
+  if (S.mode === 'play'){
+    S.speed = Math.min(42, 16 + S.dist * 0.0065);
+    const mv = S.speed * dt;
+    S.dist += mv; S.anim += dt * (6 + S.speed * 0.35);
+    S.toNext -= mv;
+    if (S.toNext <= 0){ spawnRow(-FAR); S.toNext += 16 + S.speed * 0.32; }
+    for (const o of S.objs) o.z += mv;
+    S.objs = S.objs.filter(o => !o.got && o.z - o.d < CAMZ - 0.5);
+    S.px += (S.lane * LW - S.px) * Math.min(1, dt * 16);
+    if (S.py > 0 || S.vy > 0){
+      S.vy -= G * dt; S.py += S.vy * dt;
+      if (S.py <= 0){ S.py = 0; S.vy = 0; if (S.jumpBuf > 0){ S.jumpBuf = 0; jump(); } }
+    }
+    S.jumpBuf = Math.max(0, S.jumpBuf - dt);
+    S.slide = Math.max(0, S.slide - dt);
+    collide();
+  } else if (S.mode === 'menu' || S.mode === 'calib'){
+    S.dist += 9 * dt; S.anim += dt * 9;
+    S.px += (0 - S.px) * Math.min(1, dt * 6);
+  } else if (S.mode === 'dying'){
+    S.crash += dt;
+    if (S.py > 0){ S.vy -= G * dt; S.py = Math.max(0, S.py + S.vy * dt); }
+    if (S.crash > 0.9) gameOver();
+  }
+  for (const p of S.pops){ p.t += dt; }
+  S.pops = S.pops.filter(p => p.t < 0.6);
+  S.shake *= Math.pow(0.02, dt);
+  S.flash = Math.max(0, S.flash - dt * 2);
+  camX += (S.px * 0.55 - camX) * Math.min(1, dt * 6);
+}
+function collide(){
+  const h = S.slide > 0 ? 0.55 : 1.25, pw = 0.42;
+  for (const o of S.objs){
+    if (o.t === 'coin'){
+      if (Math.abs(o.z) < 0.8 && Math.abs(o.x - S.px) < 0.85 && o.y > S.py - 0.4 && o.y < S.py + h + 0.45){
+        o.got = true; S.coins++; beep('coin');
+        const p = P(o.x, o.y, o.z); S.pops.push({x: p.x, y: p.y, t: 0});
+      }
+      continue;
+    }
+    if (Math.abs(o.x - S.px) < o.w + pw - 0.12 && o.z + o.d > -0.35 && o.z - o.d < 0.35 && S.py < o.y1 && S.py + h > o.y0){ crash(); return; }
+  }
+}
+function crash(){ S.mode = 'dying'; S.crash = 0; S.shake = 1; S.flash = 1; beep('crash'); }
+function gameOver(){
+  S.mode = 'over'; S.overAt = performance.now();
+  const sc = score(), rec = sc > S.best;
+  if (rec){ S.best = sc; try { localStorage.setItem('capivaraTurboBest', String(sc)); } catch (e) {} }
+  $('oScore').textContent = sc; $('oCoins').textContent = S.coins; $('oDist').textContent = Math.floor(S.dist / 2);
+  $('oBest').textContent = rec && sc > 0 ? 'Novo recorde!' : 'Recorde: ' + S.best + ' pontos';
+  $('oCamHint').hidden = !CAM.ready;
+  show('over');
+}
+function startGame(){
+  reset(); S.mode = 'play';
+  show(null); $('hud').classList.remove('hidden');
+}
+function togglePause(){
+  if (S.mode === 'play'){ S.mode = 'pause'; $('pausebox').classList.remove('hidden'); }
+  else if (S.mode === 'pause'){ S.mode = 'play'; $('pausebox').classList.add('hidden'); }
+}
+function show(id){
+  for (const p of ['menu', 'over', 'camerr', 'loading']) $(p).classList.toggle('hidden', p !== id);
+  $('pausebox').classList.add('hidden');
+}
+
+/* ---------- drawing ---------- */
+function drawSky(t){
+  const g = cx.createLinearGradient(0, 0, 0, HOR);
+  g.addColorStop(0, '#24185a'); g.addColorStop(0.45, '#6e3a8e'); g.addColorStop(0.8, '#ff7a59'); g.addColorStop(1, '#ffb86b');
+  cx.fillStyle = g; cx.fillRect(0, 0, W, HOR + 2);
+  cx.fillStyle = 'rgba(255,255,255,.7)';
+  const r = rnd(3);
+  for (let i = 0; i < 40; i++){ const sx = r() * W, sy = r() * HOR * 0.45, tw = 0.5 + 0.5 * Math.sin(t * 2 + i); cx.globalAlpha = 0.25 + 0.5 * tw; cx.fillRect(sx, sy, 2, 2); }
+  cx.globalAlpha = 1;
+  const sr = Math.min(W, H) * 0.16, sx = W / 2 - camX * 6, sy = HOR - sr * 0.15;
+  const sg = cx.createRadialGradient(sx, sy, sr * 0.6, sx, sy, sr * 2.2);
+  sg.addColorStop(0, 'rgba(255,214,120,.55)'); sg.addColorStop(1, 'rgba(255,214,120,0)');
+  cx.fillStyle = sg; cx.fillRect(sx - sr * 2.2, sy - sr * 2.2, sr * 4.4, sr * 2.2 + 4);
+  cx.save(); cx.beginPath(); cx.rect(0, 0, W, HOR); cx.clip();
+  ell(sx, sy, sr, sr, '#ffd56b');
+  cx.fillStyle = '#ff9a62';
+  for (let i = 0; i < 5; i++){ const yy = sy - sr * 0.1 + i * sr * 0.2; cx.fillRect(sx - sr, yy, sr * 2, sr * (0.03 + i * 0.025)); }
+  cx.fillStyle = '#3b2463';
+  for (const b of skyline){
+    const bx = (b.x - camX * 0.004) * W, bw = b.w * W, bh = b.h * H;
+    cx.fillRect(bx, HOR - bh, bw, bh + 2);
+  }
+  cx.fillStyle = 'rgba(255,214,120,.55)';
+  for (const b of skyline){
+    if (b.win < 0.5) continue;
+    const bx = (b.x - camX * 0.004) * W, bw = b.w * W, bh = b.h * H;
+    for (let yy = HOR - bh + 6; yy < HOR - 4; yy += 9) for (let xx = bx + 4; xx < bx + bw - 4; xx += 8) if ((xx * 7 + yy * 3) % 5 < 2) cx.fillRect(xx, yy, 3, 4);
+  }
+  cx.restore();
+}
+function drawGround(t){
+  const wg = cx.createLinearGradient(0, HOR, 0, H);
+  wg.addColorStop(0, '#f39a74'); wg.addColorStop(0.12, '#7a5a8e'); wg.addColorStop(0.4, '#1f6f88'); wg.addColorStop(1, '#0c3552');
+  cx.fillStyle = wg; cx.fillRect(0, HOR, W, H - HOR);
+  cx.strokeStyle = 'rgba(255,220,180,.35)'; cx.lineWidth = 2;
+  for (let i = 0; i < 18; i++){
+    const z = -FAR + ((i * 9.7 + S.dist * 0.5) % FAR);
+    const side = i % 2 ? 1 : -1, x = side * (EDGE + 3 + (i * 5.3) % 14);
+    const p = P(x, 0, z);
+    if (p.s <= 0) continue;
+    cx.globalAlpha = 0.6 * Math.min(1, (z + FAR) / 30);
+    cx.beginPath(); cx.moveTo(p.x - p.s * 0.8, p.y); cx.lineTo(p.x + p.s * 0.8, p.y); cx.stroke();
+  }
+  cx.globalAlpha = 1;
+  const zn = CAMZ - 0.8;
+  const L0 = P(-EDGE, 0, -FAR), R0 = P(EDGE, 0, -FAR), L1 = P(-EDGE, 0, zn), R1 = P(EDGE, 0, zn);
+  poly([L0, R0, R1, L1], '#c98a4b');
+  const edgeStrip = (xa, xb, col) => poly([P(xa, 0, -FAR), P(xb, 0, -FAR), P(xb, 0, zn), P(xa, 0, zn)], col);
+  edgeStrip(-EDGE, -EDGE + 0.35, '#8a5329'); edgeStrip(EDGE - 0.35, EDGE, '#8a5329');
+  cx.lineWidth = 1;
+  const off = S.dist % 1.6;
+  for (let k = 0; k < 62; k++){
+    const z = off - k * 1.6;
+    if (z < -FAR || z > zn) continue;
+    const a = P(-EDGE, 0, z), b = P(EDGE, 0, z);
+    cx.strokeStyle = 'rgba(110,62,25,' + (0.15 + 0.45 * Math.min(1, (z + FAR) / 40)).toFixed(2) + ')';
+    cx.lineWidth = Math.max(1, 0.05 * a.s);
+    cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke();
+  }
+  edgeStrip(-LW / 2 - 0.05, -LW / 2 + 0.05, '#ecb877'); edgeStrip(LW / 2 - 0.05, LW / 2 + 0.05, '#ecb877');
+  const hg = cx.createLinearGradient(0, HOR, 0, HOR + H * 0.12);
+  hg.addColorStop(0, 'rgba(255,170,120,.85)'); hg.addColorStop(1, 'rgba(255,170,120,0)');
+  cx.fillStyle = hg; cx.fillRect(0, HOR, W, H * 0.12);
+}
+function fade(z){ return Math.max(0, Math.min(1, (z + FAR) / 22)); }
+function box(x, y0, y1, z0, z1, w, cF, cT, cS){
+  if (z0 > CAMZ - 0.6) return null;
+  z1 = Math.min(z1, CAMZ - 0.6);
+  const a = P(x - w, y1, z1), b = P(x + w, y1, z1), c = P(x + w, y0, z1), d = P(x - w, y0, z1);
+  const e = P(x - w, y1, z0), f = P(x + w, y1, z0), g = P(x + w, y0, z0), h = P(x - w, y0, z0);
+  if (x - w > camX) poly([a, e, h, d], cS);
+  else if (x + w < camX) poly([b, f, g, c], cS);
+  if (y1 < CAMY) poly([a, b, f, e], cT);
+  poly([a, b, c, d], cF);
+  return {a, b, c, d};
+}
+function drawCrate(o){
+  const q = box(o.x, 0, o.y1, o.z - o.d, o.z + o.d, o.w, '#c47a3a', '#e09a55', '#9e5d28');
+  if (!q) return;
+  cx.strokeStyle = '#6f3c14'; cx.lineWidth = Math.max(1, q.a.s * 0.07);
+  cx.beginPath(); cx.moveTo(q.a.x, q.a.y); cx.lineTo(q.c.x, q.c.y); cx.moveTo(q.b.x, q.b.y); cx.lineTo(q.d.x, q.d.y); cx.stroke();
+  cx.strokeRect(q.a.x, q.a.y, q.b.x - q.a.x, q.d.y - q.a.y);
+}
+function drawBar(o){
+  box(o.x - o.w + 0.08, 0, o.y1, o.z - 0.1, o.z + 0.1, 0.08, '#e9e2f5', '#ffffff', '#b8acd0');
+  box(o.x + o.w - 0.08, 0, o.y1, o.z - 0.1, o.z + 0.1, 0.08, '#e9e2f5', '#ffffff', '#b8acd0');
+  const q = box(o.x, o.y0, o.y1, o.z - o.d, o.z + o.d, o.w, '#ff3d7f', '#ff7aa6', '#c21858');
+  if (!q) return;
+  cx.fillStyle = '#fff4f8';
+  const n = 6;
+  for (let i = 0; i < n; i += 2){
+    const p1 = lerp(q.a, q.b, i / n), p2 = lerp(q.a, q.b, (i + 1) / n), p3 = lerp(q.d, q.c, (i + 1) / n), p4 = lerp(q.d, q.c, i / n);
+    cx.beginPath(); cx.moveTo(p1.x, p1.y); cx.lineTo(p2.x, p2.y); cx.lineTo(p3.x, p3.y); cx.lineTo(p4.x, p4.y); cx.closePath(); cx.fill();
+  }
+}
+function drawCart(o){
+  const [cf, ct, cs] = o.col;
+  const q = box(o.x, 0.25, o.y1, o.z - o.d, o.z + o.d, o.w, cf, ct, cs);
+  box(o.x, o.y1, o.y1 + 0.16, o.z - o.d - 0.1, o.z + o.d + 0.1, o.w + 0.1, '#ff6b4a', '#ff8c6e', '#d4482b');
+  if (!q) return;
+  const wa = lerp(lerp(q.a, q.d, 0.12), lerp(q.b, q.c, 0.12), 0.12), wb = lerp(lerp(q.a, q.d, 0.12), lerp(q.b, q.c, 0.12), 0.88);
+  const wc = lerp(lerp(q.a, q.d, 0.5), lerp(q.b, q.c, 0.5), 0.88), wd = lerp(lerp(q.a, q.d, 0.5), lerp(q.b, q.c, 0.5), 0.12);
+  poly([wa, wb, wc, wd], '#fff1c9');
+  const s1 = lerp(q.a, q.d, 0.72), s2 = lerp(q.b, q.c, 0.72), s3 = lerp(q.b, q.c, 0.82), s4 = lerp(q.a, q.d, 0.82);
+  poly([s1, s2, s3, s4], '#ffffff');
+  const r = 0.28 * q.a.s, wy = P(0, 0.25, o.z + o.d).y;
+  ell(q.d.x + r * 1.4, wy, r, r, '#24183f'); ell(q.c.x - r * 1.4, wy, r, r, '#24183f');
+}
+function drawCoin(o, t){
+  const p = P(o.x, o.y, o.z), r = 0.32 * p.s, w = r * Math.max(0.2, Math.abs(Math.cos(t * 4 + o.z * 0.3)));
+  ell(p.x, p.y, w, r, '#c99400');
+  ell(p.x, p.y, w * 0.78, r * 0.78, '#ffd34d');
+  ell(p.x - w * 0.2, p.y - r * 0.25, w * 0.25, r * 0.2, '#fff3b8');
+}
+function drawPalm(x, z, side){
+  const b = P(x, 0, z), s = b.s;
+  if (s < 1) return;
+  const tx = b.x + side * 0.9 * s, ty = b.y - 4.3 * s;
+  cx.strokeStyle = '#6b4a2b'; cx.lineWidth = Math.max(1, 0.24 * s); cx.lineCap = 'round';
+  cx.beginPath(); cx.moveTo(b.x, b.y); cx.quadraticCurveTo(b.x + side * 0.1 * s, b.y - 2.6 * s, tx, ty); cx.stroke();
+  cx.lineWidth = Math.max(1, 0.2 * s);
+  const leaves = [[-1.9, 0.4], [-1.2, -0.5], [0, -0.9], [1.2, -0.5], [1.9, 0.4], [0.7, 0.9], [-0.7, 0.9]];
+  leaves.forEach(([lx, ly], i) => {
+    cx.strokeStyle = i % 2 ? '#1f8a5b' : '#2fb36e';
+    cx.beginPath(); cx.moveTo(tx, ty); cx.quadraticCurveTo(tx + lx * 0.6 * s, ty - 0.9 * s + ly * 0.2 * s, tx + lx * s, ty + (ly + 0.6) * s); cx.stroke();
+  });
+  ell(tx, ty + 0.1 * s, 0.18 * s, 0.14 * s, '#4a3520');
+}
+function drawLamp(x, z, side){
+  const b = P(x, 0, z), s = b.s;
+  if (s < 1) return;
+  const top = b.y - 3.4 * s, lx = b.x - side * 0.7 * s;
+  const g = cx.createRadialGradient(lx, top + 0.2 * s, 0, lx, top + 0.2 * s, 1.4 * s);
+  g.addColorStop(0, 'rgba(255,225,150,.5)'); g.addColorStop(1, 'rgba(255,225,150,0)');
+  cx.fillStyle = g; cx.fillRect(lx - 1.4 * s, top - 1.2 * s, 2.8 * s, 2.8 * s);
+  cx.strokeStyle = '#3a2b4f'; cx.lineWidth = Math.max(1, 0.1 * s); cx.lineCap = 'round';
+  cx.beginPath(); cx.moveTo(b.x, b.y); cx.lineTo(b.x, top); cx.quadraticCurveTo(b.x, top - 0.3 * s, lx, top); cx.stroke();
+  ell(lx, top + 0.18 * s, 0.2 * s, 0.2 * s, '#fff0b3');
+}
+function drawPlayer(t){
+  const sh = P(S.px, 0, 0);
+  ell(sh.x, sh.y, 0.55 * sh.s * (1 - Math.min(0.5, S.py * 0.2)), 0.15 * sh.s, 'rgba(60,25,5,.35)');
+  const p = P(S.px, S.py, 0);
+  const sl = S.slide > 0 && S.mode === 'play', air = S.py > 0.01;
+  const running = S.mode === 'play' || S.mode === 'menu' || S.mode === 'calib';
+  const ph = S.anim;
+  cx.save();
+  cx.translate(p.x, p.y);
+  if (S.mode === 'dying' || S.mode === 'over') cx.rotate(Math.min(1, S.crash * 3) * 0.5);
+  const bob = running && !air && !sl ? -Math.abs(Math.sin(ph)) * 0.07 : 0;
+  cx.scale(p.s * (sl ? 1.18 : 1), p.s * (sl ? 0.58 : 1));
+  cx.translate(0, bob);
+  const legLift = i => air ? 0.12 : (running ? Math.max(0, Math.sin(ph + i * Math.PI)) * 0.14 : 0);
+  cx.fillStyle = '#5e3a1f';
+  for (const [lx, i] of [[-0.34, 0], [0.34, 1], [-0.18, 1], [0.18, 0]]){
+    const l = legLift(i);
+    cx.beginPath(); cx.roundRect ? cx.roundRect(lx - 0.09, -0.4 - l, 0.18, 0.4, 0.07) : cx.rect(lx - 0.09, -0.4 - l, 0.18, 0.4); cx.fill();
+  }
+  ell(0, -0.62, 0.52, 0.42, '#8a5a33');
+  ell(0, -0.72, 0.4, 0.24, '#9c6a3d');
+  cx.fillStyle = '#ffcf3f';
+  cx.beginPath(); cx.roundRect ? cx.roundRect(-0.24, -0.98, 0.48, 0.42, 0.08) : cx.rect(-0.24, -0.98, 0.48, 0.42); cx.fill();
+  cx.fillStyle = '#e0a400'; cx.fillRect(-0.24, -0.98, 0.48, 0.12);
+  cx.fillStyle = '#2a1650'; cx.fillRect(-0.05, -0.8, 0.1, 0.1);
+  cx.fillStyle = '#e63946'; cx.fillRect(-0.3, -0.93, 0.6, 0.08);
+  const fl = Math.sin(t * 18) * 0.06;
+  cx.beginPath(); cx.moveTo(0.18, -0.9); cx.lineTo(0.42, -0.98 + fl); cx.lineTo(0.38, -0.82 + fl); cx.closePath(); cx.fill();
+  ell(0, -1.1, 0.34, 0.27, '#7a4d2b');
+  ell(-0.24, -1.32, 0.085, 0.085, '#5e3a1f'); ell(0.24, -1.32, 0.085, 0.085, '#5e3a1f');
+  cx.restore();
+}
+function draw(t){
+  cx.save();
+  if (S.shake > 0.01) cx.translate((Math.random() - 0.5) * 16 * S.shake, (Math.random() - 0.5) * 16 * S.shake);
+  drawSky(t); drawGround(t);
+  const list = [];
+  const n0 = Math.ceil((S.dist - CAMZ + 1) / 12), n1 = Math.floor((S.dist + FAR) / 12);
+  for (let n = n0; n <= n1; n++){
+    const z = S.dist - n * 12, k = ((n % 3) + 3) % 3;
+    list.push({z, f: () => { (k === 1 ? drawLamp : drawPalm)(-EDGE - 1.4, z, -1); (k === 1 ? drawPalm : drawLamp)(EDGE + 1.4, z, 1); }});
+  }
+  for (const o of S.objs){
+    const f = o.t === 'crate' ? drawCrate : o.t === 'bar' ? drawBar : o.t === 'cart' ? drawCart : null;
+    list.push({z: o.z + (o.d || 0), f: f ? () => f(o) : () => drawCoin(o, t)});
+  }
+  list.push({z: 0.01, f: () => drawPlayer(t), me: true});
+  list.sort((a, b) => a.z - b.z);
+  for (const it of list){ cx.globalAlpha = it.me ? 1 : fade(it.z); it.f(); }
+  cx.globalAlpha = 1;
+  cx.font = '700 22px "Baloo 2",system-ui'; cx.textAlign = 'center';
+  for (const p of S.pops){ cx.globalAlpha = 1 - p.t / 0.6; cx.fillStyle = '#ffd34d'; cx.fillText('+1', p.x, p.y - p.t * 60); }
+  cx.globalAlpha = 1;
+  cx.restore();
+  if (S.flash > 0){ cx.fillStyle = 'rgba(255,60,60,' + (S.flash * 0.35).toFixed(3) + ')'; cx.fillRect(0, 0, W, H); }
+}
+
+/* ---------- HUD ---------- */
+let lastHud = '';
+function hud(){
+  const k = score() + '|' + S.coins + '|' + Math.floor(S.dist / 2) + '|' + S.best;
+  if (k === lastHud) return; lastHud = k;
+  $('score').textContent = score();
+  $('coins').textContent = S.coins;
+  $('dist').textContent = Math.floor(S.dist / 2) + ' m';
+  $('besthud').textContent = Math.max(S.best, score());
+}
+
+/* ---------- sound ---------- */
+let AC = null;
+function initAudio(){ try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.resume) AC.resume(); } catch (e) { AC = null; } }
+const SND = {coin: [880, 1400, 0.12, 'square', 0.05], jump: [300, 640, 0.16, 'triangle', 0.12], slide: [280, 120, 0.15, 'sawtooth', 0.04], crash: [200, 40, 0.5, 'sawtooth', 0.16], lane: [500, 560, 0.05, 'sine', 0.05]};
+function beep(k){
+  if (!AC || muted) return;
+  try {
+    const c = SND[k], o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    o.type = c[3]; o.frequency.setValueAtTime(c[0], t); o.frequency.exponentialRampToValueAtTime(c[1], t + c[2]);
+    g.gain.setValueAtTime(c[4], t); g.gain.exponentialRampToValueAtTime(0.0001, t + c[2]);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + c[2] + 0.02);
+  } catch (e) {}
+}
+function setMuteLabel(){ $('mute').textContent = muted ? 'Som: desligado' : 'Som: ligado'; }
+setMuteLabel();
+$('mute').addEventListener('click', () => { muted = !muted; setMuteLabel(); try { localStorage.setItem('capivaraTurboMute', muted ? '1' : '0'); } catch (e) {} $('mute').blur(); });
+
+/* ---------- camera (MediaPipe) ---------- */
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const HAND_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const FACE_URL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+const vid = $('vid'), prev = $('prev'), pc = prev.getContext('2d');
+const CAM = {ready: false, hand: null, face: null, last: -1, flip: 0, faceSeen: false, handSeen: false, faceX: 0.5, faceW: 0.2, faceH: 0.25, noseX: 0.5, noseY: 0.45, baseY: null, handX: 0.5, handY: 0.6, off: 0, zone: 0, head: 'n', d: 0, sens: 1, calib: null, lastHandAt: 0, lastFaceAt: 0};
+const THR = [0.42, 0.3, 0.2];
+const ENTER = 1.1, EXIT = 0.65;
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+if (inFrame) $('frameNote').hidden = false;
+
+async function startCamera(){
+  show('loading'); $('loadtxt').textContent = 'Pedindo permissão para usar a câmera…';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nodev');
+  const st = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 640}, height: {ideal: 480}, facingMode: 'user'}, audio: false});
+  vid.srcObject = st; await vid.play();
+  if (!CAM.hand){
+    $('loadtxt').textContent = 'Carregando a leitura da mão e do rosto (alguns segundos na primeira vez)…';
+    const V = await import(MP + '/vision_bundle.mjs');
+    const fs = await V.FilesetResolver.forVisionTasks(MP + '/wasm');
+    const make = async (cls, opts) => {
+      try { return await cls.createFromOptions(fs, Object.assign({}, opts, {baseOptions: {modelAssetPath: opts.url, delegate: 'GPU'}})); }
+      catch (e) { return await cls.createFromOptions(fs, Object.assign({}, opts, {baseOptions: {modelAssetPath: opts.url, delegate: 'CPU'}})); }
+    };
+    CAM.hand = await make(V.HandLandmarker, {url: HAND_URL, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5});
+    CAM.face = await make(V.FaceDetector, {url: FACE_URL, runningMode: 'VIDEO', minDetectionConfidence: 0.5});
+  }
+  CAM.ready = true;
+  $('cam').classList.remove('hidden');
+  document.body.classList.add('camon'); resize();
+}
+function camError(e){
+  const name = e && e.name;
+  let msg;
+  if (inFrame) msg = 'Aqui dentro do Claude a câmera fica bloqueada, no computador e no celular, e não há como liberar por aqui. Por enquanto, dá para jogar deslizando o dedo ou com o teclado.';
+  else if (name === 'NotAllowedError') msg = 'O navegador recusou a câmera. Clique no ícone de câmera na barra de endereço, permita o acesso e tente de novo.';
+  else if (name === 'NotFoundError') msg = 'Não encontrei nenhuma câmera neste computador.';
+  else if (name === 'NotReadableError') msg = 'A câmera está sendo usada por outro programa. Feche o outro programa e tente de novo.';
+  else if (e && e.message === 'nodev') msg = 'Este navegador não oferece acesso à câmera nesta página. Tente abrir o arquivo no Chrome.';
+  else msg = 'Não consegui carregar a leitura da mão e do rosto. Confira a internet e tente de novo.';
+  $('camerrtxt').textContent = msg;
+  show('camerr');
+}
+function startCalib(){
+  S.mode = 'calib';
+  show(null);
+  $('hud').classList.add('hidden');
+  $('calib').classList.remove('hidden');
+  CAM.calib = {ys: [], hs: [], t0: performance.now()};
+}
+function calibTick(now){
+  const c = CAM.calib; if (!c) return;
+  const el = (now - c.t0) / 1000;
+  const faceOk = now - CAM.lastFaceAt < 400;
+  if (!faceOk){
+    c.t0 = now - Math.min(el, 0.5) * 1000; c.ys = []; c.hs = [];
+    $('calibn').textContent = '…';
+    $('calibtxt').textContent = 'Não estou vendo seu rosto. Fique de frente para a câmera, com luz no rosto.';
+    return;
+  }
+  $('calibn').textContent = String(Math.max(1, Math.ceil(2.5 - el)));
+  $('calibtxt').textContent = 'Fique no meio, rosto para a tela, mão na frente do peito, e não se mexa.';
+  if (el >= 2.5 && c.ys.length >= 6){
+    const ys = c.ys.slice().sort((a, b) => a - b);
+    CAM.baseY = ys[ys.length >> 1];
+    CAM.head = 'n'; CAM.calib = null;
+    $('calib').classList.add('hidden');
+    $('hud').classList.remove('hidden');
+    if (c.resume) { S.mode = 'play'; } else startGame();
+  }
+}
+function readFace(r){
+  const d = r && r.detections && r.detections[0];
+  if (!d){ CAM.faceSeen = false; return; }
+  const vw = vid.videoWidth || 640, vh = vid.videoHeight || 480, bb = d.boundingBox;
+  const kp = d.keypoints && d.keypoints[2];
+  let nx = (bb.originX + bb.width / 2) / vw, ny = (bb.originY + bb.height * 0.55) / vh;
+  if (kp){ nx = kp.x > 1.5 ? kp.x / vw : kp.x; ny = kp.y > 1.5 ? kp.y / vh : kp.y; }
+  CAM.faceSeen = true; CAM.lastFaceAt = performance.now();
+  CAM.faceX = 1 - (bb.originX + bb.width / 2) / vw;
+  CAM.faceW = Math.max(0.04, bb.width / vw); CAM.faceH = Math.max(0.04, bb.height / vh);
+  CAM.noseX = 1 - nx; CAM.noseY = ny;
+  if (CAM.calib){ CAM.calib.ys.push(ny); return; }
+  headLogic();
+}
+function headLogic(){
+  if (CAM.baseY == null) return;
+  const T = THR[CAM.sens];
+  const d = (CAM.baseY - CAM.noseY) / CAM.faceH;
+  CAM.d = d;
+  if (CAM.head === 'n'){
+    if (d > T){ CAM.head = 'u'; headUp(); }
+    else if (d < -T * 0.85){ CAM.head = 'd'; slide(); }
+    else CAM.baseY += (CAM.noseY - CAM.baseY) * 0.015;
+  } else if (Math.abs(d) < T * 0.45) CAM.head = 'n';
+  else if (CAM.head === 'd' && S.mode === 'play') S.slide = Math.max(S.slide, 0.25);
+}
+function headUp(){
+  if (S.mode === 'play') jump();
+  else if (S.mode === 'over' && performance.now() - S.overAt > 1200) startGame();
+}
+function readHand(r){
+  const L = (r && r.landmarks) || [];
+  if (!L.length){ CAM.handSeen = false; return; }
+  let bo = null;
+  for (const lm of L){
+    const p = lm[9]; if (!p) continue;
+    const hx = 1 - p.x, off = (hx - CAM.faceX) / CAM.faceW;
+    if (bo === null || Math.abs(off) > Math.abs(bo)){ bo = off; CAM.handX = hx; CAM.handY = p.y; }
+  }
+  if (bo === null){ CAM.handSeen = false; return; }
+  CAM.handSeen = true; CAM.lastHandAt = performance.now(); CAM.off = bo;
+  let z = CAM.zone;
+  if (z === 0){ if (bo < -ENTER) z = -1; else if (bo > ENTER) z = 1; }
+  else if (z === -1){ if (bo > ENTER) z = 1; else if (bo > -EXIT) z = 0; }
+  else { if (bo < -ENTER) z = -1; else if (bo < EXIT) z = 0; }
+  CAM.zone = z;
+  if (S.mode === 'play') setLane(z);
+}
+function camStep(now){
+  if (!CAM.ready || vid.readyState < 2) return;
+  if (vid.currentTime === CAM.last) return;
+  CAM.last = vid.currentTime;
+  CAM.flip ^= 1;
+  try {
+    if (CAM.flip) readFace(CAM.face.detectForVideo(vid, now));
+    else readHand(CAM.hand.detectForVideo(vid, now));
+  } catch (e) { console.warn(e); }
+  drawPreview(now);
+}
+function drawPreview(now){
+  const w = prev.width, h = prev.height, c = pc;
+  c.save(); c.translate(w, 0); c.scale(-1, 1); c.drawImage(vid, 0, 0, w, h); c.restore();
+  c.fillStyle = 'rgba(20,10,40,.25)'; c.fillRect(0, 0, w, h);
+  const fx = CAM.faceX * w, th = ENTER * CAM.faceW * w;
+  const zx = [[0, fx - th], [fx - th, fx + th], [fx + th, w]][CAM.zone + 1];
+  c.fillStyle = 'rgba(255,211,77,.18)'; c.fillRect(zx[0], 0, zx[1] - zx[0], h);
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.setLineDash([6, 6]); c.lineWidth = 2;
+  c.beginPath(); c.moveTo(fx - th, 0); c.lineTo(fx - th, h); c.moveTo(fx + th, 0); c.lineTo(fx + th, h); c.stroke();
+  if (CAM.baseY != null){
+    const T = THR[CAM.sens];
+    c.strokeStyle = 'rgba(120,230,255,.8)';
+    for (const k of [-T, T * 0.85]){ const yy = (CAM.baseY - k * CAM.faceH) * h; c.beginPath(); c.moveTo(fx - th * 0.6, yy); c.lineTo(fx + th * 0.6, yy); c.stroke(); }
+  }
+  c.setLineDash([]);
+  const fresh = now - CAM.lastFaceAt < 400;
+  if (fresh){ c.fillStyle = '#7ae6ff'; c.beginPath(); c.arc(CAM.noseX * w, CAM.noseY * h, 6, 0, 7); c.fill(); }
+  if (now - CAM.lastHandAt < 400){ c.fillStyle = '#ffd34d'; c.strokeStyle = '#2a1650'; c.lineWidth = 3; c.beginPath(); c.arc(CAM.handX * w, CAM.handY * h, 11, 0, 7); c.fill(); c.stroke(); }
+  const lane = ['esquerda', 'meio', 'direita'][CAM.zone + 1];
+  const head = {n: 'normal', u: 'para cima (pula)', d: 'para baixo (agacha)'}[CAM.head];
+  let txt = 'Mão: ' + (now - CAM.lastHandAt < 600 ? lane : 'não vejo a mão') + ' · Cabeça: ' + (fresh ? head : 'não vejo o rosto');
+  if (txt !== CAM.txt){ CAM.txt = txt; $('camtxt').textContent = txt; }
+}
+$('sens').addEventListener('change', e => { CAM.sens = +e.target.value; e.target.blur(); });
+$('bRecal').addEventListener('click', e => {
+  e.target.blur();
+  if (!CAM.ready) return;
+  const resume = S.mode === 'play' || S.mode === 'pause';
+  startCalib(); CAM.calib.resume = resume;
+});
+
+/* ---------- menu buttons ---------- */
+function goCamera(){
+  initAudio();
+  startCamera().then(startCalib).catch(camError);
+}
+$('bCam').addEventListener('click', goCamera);
+$('bErrRetry').addEventListener('click', goCamera);
+$('bKey').addEventListener('click', () => { initAudio(); startGame(); });
+$('bErrKey').addEventListener('click', () => { initAudio(); startGame(); });
+$('bAgain').addEventListener('click', () => { initAudio(); startGame(); });
+$('bMenu').addEventListener('click', () => { reset(); S.mode = 'menu'; $('hud').classList.add('hidden'); show('menu'); });
+$('pausebox').addEventListener('click', togglePause);
+
+/* ---------- keyboard and touch ---------- */
+window.addEventListener('keydown', e => {
+  const k = e.key;
+  if (e.target && (e.target.tagName === 'SELECT')) return;
+  if (S.mode === 'menu' && (k === 'Enter')){ initAudio(); startGame(); return; }
+  if (S.mode === 'over' && (k === 'Enter' || k === ' ') && performance.now() - S.overAt > 500){ e.preventDefault(); initAudio(); startGame(); return; }
+  if (k === 'p' || k === 'P' || k === 'Escape'){ togglePause(); return; }
+  if (k === 'm' || k === 'M'){ $('mute').click(); return; }
+  if (S.mode !== 'play') return;
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A'){ moveLane(-1); e.preventDefault(); }
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D'){ moveLane(1); e.preventDefault(); }
+  else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' '){ jump(); e.preventDefault(); }
+  else if (k === 'ArrowDown' || k === 's' || k === 'S'){ slide(); e.preventDefault(); }
+});
+let tStart = null;
+cv.addEventListener('touchstart', e => { const t = e.changedTouches[0]; tStart = {x: t.clientX, y: t.clientY}; }, {passive: true});
+cv.addEventListener('touchend', e => {
+  if (!tStart) return;
+  const t = e.changedTouches[0], dx = t.clientX - tStart.x, dy = t.clientY - tStart.y; tStart = null;
+  if (S.mode === 'pause'){ togglePause(); return; }
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return;
+  if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1); else if (dy < 0) jump(); else slide();
+}, {passive: true});
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play') togglePause(); });
+
+/* ---------- loop ---------- */
+let lastT = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now;
+  if (CAM.ready) camStep(now);
+  if (S.mode === 'calib') calibTick(now);
+  update(dt);
+  draw(now / 1000);
+  hud();
+  requestAnimationFrame(frame);
+}
+window.__game = {S, CAM, jump, slide, moveLane, startGame};
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
