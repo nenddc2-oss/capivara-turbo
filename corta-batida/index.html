@@ -70,6 +70,8 @@ button:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:
 body.camon #cam{left:0;top:0;bottom:0;right:auto;width:34vw;border-radius:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px;overflow:hidden}
 body.camon #cam canvas{flex:0 1 auto;width:100%;height:auto;max-height:calc(100% - 80px);object-fit:contain}
 @media(orientation:portrait){body.camon #cam{right:0;bottom:auto;width:auto;height:34vh}body.camon #cam canvas{width:auto;height:calc(34vh - 90px);max-height:none;margin:0 auto}}
+body.vr #hud,body.vr #cam,body.vr #ready,body.vr #pausebox{display:none!important}
+body.vr{background:#000}
 @media(max-width:600px),(max-height:500px){#hud .big{font-size:24px}.panel{padding:16px 14px}h1{font-size:34px}.songs button{min-height:62px}.ctl{font-size:14px}}
 </style>
 </head>
@@ -101,10 +103,12 @@ body.camon #cam canvas{flex:0 1 auto;width:100%;height:auto;max-height:calc(100%
   </div>
   <div class="btns">
     <button class="main" id="bCam" type="button">Jogar com a câmera</button>
+    <button id="bVR" type="button">Jogar no óculos VR</button>
     <button id="bTouch" type="button">Jogar com o dedo ou o mouse</button>
   </div>
   <p class="note" id="frameNote" hidden>Dentro do Claude a câmera fica bloqueada. Aqui dá para jogar com o dedo ou o mouse.</p>
   <p class="note">Com a câmera: deite o celular, deixe ele apoiado e fique a um braço de distância. Faça movimentos rápidos para cortar. Com uma mão só, o sabre corta as duas cores.</p>
+  <p class="note">No óculos VR: use um óculos de celular que deixe a câmera de trás descoberta. Toque na tela para centralizar a visão.</p>
 </div>
 
 <div id="camerr" class="panel hidden">
@@ -492,6 +496,7 @@ function startGame(){
   hud();
 }
 function beginSong(){
+  VR.recenter = true;
   $('ready').classList.add('hidden');
   if (!AC){ S.t0 = 0; S.mode = 'play'; return; }
   newBus();
@@ -642,7 +647,7 @@ function touchMove(id, x, y){
   while (b.pts.length > 2 && t - b.pts[0].t > 0.15) b.pts.shift();
   if (p) testSwing([[p.x, p.y, x, y]], x - p.x, y - p.y, t - p.t);
 }
-cv.addEventListener('pointerdown', e => { if (S.input !== 'cam') touchMove(e.pointerId, e.clientX, e.clientY); });
+cv.addEventListener('pointerdown', e => { if (S.vr){ VR.recenter = true; return; } if (S.input !== 'cam') touchMove(e.pointerId, e.clientX, e.clientY); });
 cv.addEventListener('pointermove', e => {
   if (S.input === 'cam') return;
   if (e.pointerType === 'mouse' || e.buttons || e.pointerType === 'touch') touchMove(e.pointerId, e.clientX, e.clientY);
@@ -659,11 +664,17 @@ const MARGIN = [0.25, 0.15, 0.06];
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 if (inFrame) $('frameNote').hidden = false;
 
-async function startCamera(){
+async function startCamera(facing){
+  facing = facing || 'user';
   show('loading'); $('loadtxt').textContent = 'Pedindo permissão para usar a câmera…';
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nodev');
-  const stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 640}, height: {ideal: 480}, facingMode: 'user'}, audio: false});
-  vid.srcObject = stream; await vid.play();
+  if (CAM.stream && CAM.facing !== facing){ try { CAM.stream.getTracks().forEach(tr => tr.stop()); } catch (e) {} CAM.stream = null; }
+  if (!CAM.stream){
+    const stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 640}, height: {ideal: 480}, facingMode: facing === 'user' ? 'user' : {ideal: 'environment'}}, audio: false});
+    CAM.stream = stream; CAM.facing = facing;
+    vid.srcObject = stream;
+  }
+  await vid.play();
   if (!CAM.hand){
     $('loadtxt').textContent = 'Carregando a leitura da mão (alguns segundos na primeira vez)…';
     const V = await import(MP + '/vision_bundle.mjs');
@@ -673,8 +684,8 @@ async function startCamera(){
     catch (e) { CAM.hand = await V.HandLandmarker.createFromOptions(fs, Object.assign({}, opts, {baseOptions: {modelAssetPath: HAND_URL, delegate: 'CPU'}})); }
   }
   CAM.ready = true;
-  $('cam').classList.remove('hidden');
-  document.body.classList.add('camon'); resize();
+  if (!S.vr){ $('cam').classList.remove('hidden'); document.body.classList.add('camon'); }
+  resize();
 }
 function camError(e){
   const name = e && e.name;
@@ -697,6 +708,7 @@ function readHands(r){
   const det = [];
   for (const lm of L){
     if (!lm || lm.length < 21) continue;
+    if (S.vr){ const d = vrHandDet(lm); if (d) det.push(d); continue; }
     const px = lm[9].x + (lm[8].x - lm[9].x) * 0.3, py = lm[9].y + (lm[8].y - lm[9].y) * 0.3;
     const u = ((1 - px) - m) / (1 - 2 * m), v = (py - m) / (1 - 2 * m);
     const x = P.x + clamp(u, -0.05, 1.05) * P.w, y = P.y + clamp(v, -0.05, 1.05) * P.h;
@@ -767,7 +779,8 @@ function resize(){
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
   let x = 0, y = 0, w = W, h = H;
-  if (document.body.classList.contains('camon')){
+  if (S.vr){ w = 1000; h = 600; }
+  else if (document.body.classList.contains('camon')){
     const r = $('cam').getBoundingClientRect();
     if (W > H){ x = r.right; w = W - x; } else { y = r.bottom; h = H - y; }
   }
@@ -777,6 +790,7 @@ function resize(){
   G.x0 = x + w * 0.1; G.w = w * 0.8; G.y0 = y + top; G.h = h - top - bot;
   G.cell = Math.min(G.w / 3, G.h / 2) * 0.74;
   G.vx = x + w / 2; G.vy = G.y0 + G.h * 0.42;
+  VR.eyeW = W / 2; VR.f = W / 4 / Math.tan(VR.fov / 2); VR.cy = H / 2;
   makeBg(); placeReady();
 }
 function placeReady(){ const r = $('ready'); r.style.left = (P.x + P.w / 2) + 'px'; r.style.top = (P.y + P.h * 0.3) + 'px'; }
@@ -855,6 +869,7 @@ function drawSword(c, b){
   c.restore();
 }
 function draw(){
+  if (S.vr) return drawVR();
   const now = S.mode === 'menu' ? 0 : st();
   const c = cx;
   c.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -978,6 +993,217 @@ function hud(){
   $('prog').style.width = (prog * 100).toFixed(1) + '%';
 }
 
+/* ---------- VR mode ---------- */
+const VR = {fov: 1.62, ipd: 0.064, K: 0.0016, D: 1.2, eyeY: 0.0, f: 300, eyeW: 300, cy: 200, cx: 0, eye: 0,
+  a: 0, b: 0, g: 0, have: false, yawQ: [0, 0, 0, 1], q: [0, 0, 0, 1], recenter: true, hands: []};
+const qMul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+const qAxis = (ax, an) => { const s2 = Math.sin(an / 2); return [ax[0] * s2, ax[1] * s2, ax[2] * s2, Math.cos(an / 2)]; };
+function qEulerYXZ(x, y, z){
+  const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2), s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
+  return [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3];
+}
+function qRot(q, v){
+  const [x, y, z, w] = q, ix = w * v[0] + y * v[2] - z * v[1], iy = w * v[1] + z * v[0] - x * v[2], iz = w * v[2] + x * v[1] - y * v[0], iw = -x * v[0] - y * v[1] - z * v[2];
+  return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x];
+}
+window.addEventListener('deviceorientation', e => { if (e.alpha == null) return; VR.have = true; VR.a = e.alpha; VR.b = e.beta; VR.g = e.gamma; });
+function updateHead(){
+  let q = [0, 0, 0, 1];
+  if (VR.have){
+    const d = Math.PI / 180;
+    let ori = 0; try { ori = (screen.orientation && screen.orientation.angle) || window.orientation || 0; } catch (e) {}
+    q = qEulerYXZ(VR.b * d, VR.a * d, -VR.g * d);
+    q = qMul(q, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
+    q = qMul(q, qAxis([0, 0, 1], -ori * d));
+  }
+  if (VR.recenter){
+    const f = qRot(q, [0, 0, -1]);
+    VR.yawQ = qAxis([0, 1, 0], -Math.atan2(-f[0], -f[2]));
+    VR.recenter = false;
+  }
+  VR.q = qMul(VR.yawQ, q);
+  VR.qi = [-VR.q[0], -VR.q[1], -VR.q[2], VR.q[3]];
+}
+// world point -> eye screen; head = true means the point is already in head space
+function vp(X, Y, Z, head){
+  let v = head ? [X, Y, Z] : qRot(VR.qi, [X, Y, Z]);
+  const x = v[0] - VR.eye * VR.ipd / 2;
+  if (v[2] > -0.06) return null;
+  const s = VR.f / -v[2];
+  return [VR.cx + x * s, VR.cy - v[1] * s, s];
+}
+const v2w = (vx, vy) => [(vx - 500) * VR.K, -(vy - 300) * VR.K + VR.eyeY, -VR.D];
+function w2v(w){ return [500 + w[0] / VR.K, 300 - (w[1] - VR.eyeY) / VR.K]; }
+function handHead(u, v){ const gn = [1.5, 1.2, 0.95][CAM.reach]; return [(u - 0.5) * 0.75 * gn, -(v - 0.5) * 0.56 * gn, -0.6]; }
+function toPlane(h){
+  const w = qRot(VR.q, h);
+  if (w[2] > -0.05) return null;
+  const k = -VR.D / w[2];
+  return w2v([w[0] * k, w[1] * k]);
+}
+function vrHandDet(lm){
+  const px = lm[9].x + (lm[8].x - lm[9].x) * 0.3, py = lm[9].y + (lm[8].y - lm[9].y) * 0.3;
+  const h0 = handHead(px, py), h1 = handHead(px + (lm[9].x - lm[0].x), py + (lm[9].y - lm[0].y));
+  const a = toPlane(h0), b = toPlane(h1);
+  if (!a || !b) return null;
+  return {x: a[0], y: a[1], ang: Math.atan2(b[1] - a[1], b[0] - a[0])};
+}
+async function goVR(){
+  initAudio();
+  try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+  try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (e) {}
+  try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (e) {}
+  S.input = 'cam'; S.vr = true;
+  document.body.classList.add('vr'); document.body.classList.remove('camon'); $('cam').classList.add('hidden');
+  resize();
+  startCamera('environment').then(() => { resize(); startGame(); }).catch(e => { exitVR(); camError(e); });
+}
+function exitVR(){
+  if (!S.vr) return;
+  S.vr = false; document.body.classList.remove('vr');
+  try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) {}
+  resize();
+}
+function vline(c, a, b, head){
+  const p = vp(a[0], a[1], a[2], head), q = vp(b[0], b[1], b[2], head);
+  if (!p || !q) return null;
+  c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke();
+  return [p, q];
+}
+function vtext(c, txt, X, Y, Z, size, color){
+  const p = vp(X, Y, Z); if (!p) return;
+  c.fillStyle = color; c.font = '800 ' + Math.max(6, Math.round(size * p[2])) + 'px "Baloo 2",system-ui';
+  c.fillText(txt, p[0], p[1]);
+}
+// draw something defined in plane (virtual) units around (vx, vy)
+function onPlane(c, vx, vy, fn){
+  const w = v2w(vx, vy), p = vp(w[0], w[1], w[2]); if (!p) return;
+  c.save(); c.translate(p[0], p[1]); const k = p[2] * VR.K; c.scale(k, k); fn(); c.restore();
+}
+function drawEye(c, now, playing){
+  const song = S.song;
+  // sky and floor
+  const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, song.bg[0]); gr.addColorStop(1, song.bg[1]);
+  c.fillStyle = gr; c.fillRect(VR.cx - VR.eyeW / 2, 0, VR.eyeW, H);
+  const beats = playing ? Math.max(0, now - (song.beat0 || 0)) * song.bpm / 60 : performance.now() / 1000 * 1.2;
+  const pulse = playing ? Math.exp(-(beats % 1) * 5) : 0.2;
+  c.lineWidth = 2;
+  // floor lines
+  c.strokeStyle = song.c1; c.globalAlpha = 0.25;
+  for (let x = -3; x <= 3; x += 1) vline(c, [x, -1.5, -0.5], [x, -1.5, -30]);
+  for (let i = 0; i < 12; i++){ const z = -1 - ((i + 1 - (beats * 0.5) % 1) / 12) * 28; c.globalAlpha = 0.25 * (1 + z / 30); vline(c, [-3, -1.5, z], [3, -1.5, z]); }
+  // tunnel frames
+  for (let i = 0; i < 8; i++){
+    const z = -2.2 - ((i + 1 - (beats * 0.5) % 1) / 8) * 22;
+    c.strokeStyle = i % 2 ? song.c2 : song.c1; c.globalAlpha = (1 + z / 26) * (0.25 + pulse * 0.35);
+    const pts = [[-2.2, 1.6, z], [2.2, 1.6, z], [2.2, -1.5, z], [-2.2, -1.5, z]].map(a => vp(a[0], a[1], a[2]));
+    if (pts.some(p => !p)) continue;
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.stroke();
+  }
+  c.globalAlpha = 1;
+  // target slots
+  const win = DIFF[song.an ? 'custom' : song.id].win, lit = new Set();
+  if (playing) for (let i = S.ni0; i < S.notes.length; i++){ const n = S.notes[i]; if (n.t - now > win[0]) break; if (!n.done && n.dir !== 'bomb' && n.t - now > -win[1]) lit.add(n.col + n.row * 3); }
+  for (let r = 0; r < 2; r++) for (let col = 0; col < 3; col++){
+    const cp = cellPos(col, r), on = lit.has(col + r * 3);
+    onPlane(c, cp.x, cp.y, () => { c.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.18)'; c.lineWidth = on ? 5 : 3; rrect(c, -G.cell / 2, -G.cell / 2, G.cell, G.cell, G.cell * 0.2); c.stroke(); });
+  }
+  // notes, far first
+  if (playing){
+    const vis = [];
+    for (let i = S.ni0; i < S.notes.length; i++){
+      const n = S.notes[i]; if (n.t - now > song.travel) break;
+      if (n.cut) continue;
+      const tt = n.t - now, z = tt / song.travel, cp = cellPos(n.col, n.row), w = v2w(cp.x, cp.y);
+      const Z = z >= 0 ? w[2] - z * 14 : w[2] - z * 3;
+      const a = z >= 0 ? clamp((1 - z) / 0.15, 0, 1) : clamp(1 + z * 4, 0, 1);
+      if (a <= 0) continue;
+      vis.push([n, w[0], w[1], Z, a]);
+    }
+    vis.sort((p, q) => p[3] - q[3]);
+    for (const [n, X, Y, Z, a] of vis){ const p = vp(X, Y, Z); if (p) drawBlock(c, p[0], p[1], G.cell * VR.K * p[2], n, a); }
+  }
+  for (const pc of S.pieces) onPlane(c, pc.x, pc.y, () => { const L = G.cell * 2; c.rotate(pc.rot); c.rotate(pc.ang); c.beginPath(); c.rect(-L, pc.side > 0 ? 0 : -L, 2 * L, L); c.clip(); c.rotate(-pc.ang); drawBlock(c, 0, 0, G.cell, pc.note, clamp(pc.life / 0.6, 0, 1)); });
+  for (const pt of S.parts) onPlane(c, pt.x, pt.y, () => { c.globalAlpha = clamp(pt.life * 2, 0, 1); c.fillStyle = pt.color; c.fillRect(-pt.s, -pt.s, pt.s * 2, pt.s * 2); });
+  c.globalAlpha = 1;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const t of S.texts) onPlane(c, t.x, t.y - (0.8 - t.life) * 40, () => { c.globalAlpha = clamp(t.life * 2, 0, 1); c.fillStyle = t.color; c.font = '800 ' + Math.round(G.cell * 0.3) + 'px "Baloo 2",system-ui'; c.fillText(t.txt, 0, 0); });
+  c.globalAlpha = 1;
+  // HUD above the grid
+  const top = 0.62;
+  vtext(c, String(S.score), 0, top + 0.12, -1.7, 0.14, '#ffffff');
+  const mult = Math.min(4, 1 + Math.floor(S.combo / 8));
+  if (S.combo >= 2) vtext(c, 'x' + mult + ' · ' + S.combo + ' seguidos', 0, top, -1.7, 0.07, '#ffe0a0');
+  const e0 = vp(-0.4, top - 0.09, -1.7), e1 = vp(0.4, top - 0.09, -1.7);
+  if (e0 && e1){
+    const hh = Math.max(3, 0.03 * e0[2]);
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(e0[0], e0[1] - hh / 2, e1[0] - e0[0], hh);
+    c.fillStyle = S.energy < 0.25 ? '#ff5a6e' : '#40f0dc'; c.fillRect(e0[0], e0[1] - hh / 2, (e1[0] - e0[0]) * S.energy, hh);
+  }
+  if (S.mode === 'ready' || S.mode === 'count'){
+    const big = S.mode === 'count' ? String(Math.max(1, 3 - Math.floor((performance.now() - S.cnt) / 800))) : '✋';
+    vtext(c, big, 0, 0.15, -1.6, 0.3, '#ffcc33');
+    vtext(c, S.mode === 'count' ? 'Corte os blocos quando chegarem nos quadrados' : 'Mostre as mãos na frente do celular', 0, -0.05, -1.6, 0.06, '#ffffff');
+  }
+  if (S.mode === 'over') vtext(c, $('oTitle').textContent + ' Tire o óculos para ver o resultado', 0, 0.1, -1.6, 0.06, '#ffffff');
+  // black hands (head space) and sabers
+  if (performance.now() - CAM.lastHandAt < 400) for (const lm of CAM.hands || []) blackHandVR(c, lm);
+  for (const b of blades) if (b.seen) drawSaberVR(c, b);
+  if (S.flash > 0){ c.fillStyle = 'rgba(255,40,40,' + S.flash + ')'; c.fillRect(VR.cx - VR.eyeW / 2, 0, VR.eyeW, H); }
+}
+function blackHandVR(c, lm){
+  if (!lm || lm.length < 21) return;
+  const pts = lm.map(p => vp(...handHead(p.x, p.y), true));
+  if (pts.some(p => !p)) return;
+  const a = pts[0], m = pts[9], size = Math.hypot(a[0] - m[0], a[1] - m[1]);
+  const path = () => {
+    c.beginPath(); [0, 1, 2, 5, 9, 13, 17].forEach((i, k) => k ? c.lineTo(pts[i][0], pts[i][1]) : c.moveTo(pts[i][0], pts[i][1])); c.closePath();
+  };
+  c.save(); c.lineCap = c.lineJoin = 'round';
+  for (const [col, extra] of [['rgba(255,255,255,.35)', size * 0.08], ['#000', 0]]){
+    c.fillStyle = c.strokeStyle = col;
+    path(); c.lineWidth = size * 0.34 + extra; c.fill(); c.stroke();
+    c.lineWidth = size * 0.27 + extra;
+    for (const ch of FINGERS){ c.beginPath(); ch.forEach((i, k) => k ? c.lineTo(pts[i][0], pts[i][1]) : c.moveTo(pts[i][0], pts[i][1])); c.stroke(); }
+  }
+  c.restore();
+}
+function drawSaberVR(c, b){
+  const p = swordPts(b), hw = v2w(p.hx, p.hy), tw = v2w(p.tx, p.ty);
+  const bw = v2w(p.hx + Math.cos(b.ang) * G.cell * 0.11, p.hy + Math.sin(b.ang) * G.cell * 0.11);
+  const pb = vp(...bw), pt = vp(...tw), ph = vp(...hw);
+  if (!pb || !pt || !ph) return;
+  const w = Math.max(3, G.cell * 0.075 * VR.K * ph[2]);
+  c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+  if (b.pts.length > 1){
+    for (let i = 1; i < b.pts.length; i++){
+      const a0 = v2w(b.pts[i - 1].x, b.pts[i - 1].y), a1 = v2w(b.pts[i].x, b.pts[i].y), k = i / b.pts.length;
+      c.strokeStyle = b.color; c.globalAlpha = 0.06 + 0.25 * k; c.lineWidth = w * (2 + 3 * k); vline(c, a0, a1);
+    }
+  }
+  for (const [lw, al] of [[w * 6, 0.1], [w * 3.4, 0.22], [w * 2, 0.55]]){ c.globalAlpha = al; c.strokeStyle = b.color; c.lineWidth = lw; c.beginPath(); c.moveTo(pb[0], pb[1]); c.lineTo(pt[0], pt[1]); c.stroke(); }
+  c.globalAlpha = 0.95; c.strokeStyle = '#fff'; c.lineWidth = w * 0.8; c.beginPath(); c.moveTo(pb[0], pb[1]); c.lineTo(pt[0], pt[1]); c.stroke();
+  c.restore();
+  c.strokeStyle = '#2b2e38'; c.lineWidth = w * 2; c.lineCap = 'round';
+  const gx = ph[0] - (pt[0] - ph[0]) * 0.18, gy = ph[1] - (pt[1] - ph[1]) * 0.18;
+  c.beginPath(); c.moveTo(gx, gy); c.lineTo(pb[0], pb[1]); c.stroke();
+  c.fillStyle = '#d5d9e2'; c.beginPath(); c.arc(pb[0], pb[1], w * 1.1, 0, TAU); c.fill();
+}
+function drawVR(){
+  updateHead();
+  const now = S.mode === 'menu' ? 0 : st(), playing = S.mode === 'play' || S.mode === 'pause';
+  const c = cx;
+  c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+  for (const eye of [-1, 1]){
+    VR.eye = eye; VR.cx = eye < 0 ? W / 4 : W * 3 / 4;
+    c.save(); c.beginPath(); c.rect(eye < 0 ? 0 : W / 2, 0, W / 2, H); c.clip();
+    drawEye(c, now, playing);
+    c.restore();
+  }
+  c.fillStyle = '#000'; c.fillRect(W / 2 - 1, 0, 2, H);
+}
+
 /* ---------- my own song: menu ---------- */
 const LV = ['onda', 'samba', 'tempestade'], LVN = ['Fácil', 'Médio', 'Difícil'];
 function setCustomLevel(l){ if (!CUSTOM) return; CUSTOM.lv = l; CUSTOM.lvl = LVN[l]; CUSTOM.travel = SONGS[l].travel; DIFF.custom = Object.assign({}, DIFF[LV[l]]); }
@@ -1015,15 +1241,16 @@ $('mineLvl').addEventListener('change', e => { setCustomLevel(+e.target.value); 
 function goCamera(){
   initAudio();
   S.input = 'cam';
-  startCamera().then(startGame).catch(camError);
+  startCamera('user').then(startGame).catch(camError);
 }
 function goTouch(){ initAudio(); S.input = 'touch'; startGame(); }
-$('bCam').addEventListener('click', goCamera);
-$('bErrRetry').addEventListener('click', goCamera);
-$('bTouch').addEventListener('click', goTouch);
-$('bErrTouch').addEventListener('click', goTouch);
+$('bCam').addEventListener('click', () => { exitVR(); goCamera(); });
+$('bVR').addEventListener('click', goVR);
+$('bErrRetry').addEventListener('click', () => { exitVR(); goCamera(); });
+$('bTouch').addEventListener('click', () => { exitVR(); goTouch(); });
+$('bErrTouch').addEventListener('click', () => { exitVR(); goTouch(); });
 $('bAgain').addEventListener('click', () => { initAudio(); startGame(); });
-$('bMenu').addEventListener('click', () => { S.mode = 'menu'; $('hud').classList.add('hidden'); $('ready').classList.add('hidden'); show('menu'); });
+$('bMenu').addEventListener('click', () => { exitVR(); S.mode = 'menu'; $('hud').classList.add('hidden'); $('ready').classList.add('hidden'); show('menu'); });
 window.addEventListener('keydown', e => {
   if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') togglePause();
   else if (e.key === 'm' || e.key === 'M') $('mute').click();
@@ -1041,7 +1268,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 resize();
-window.__game = {S, CAM, blades, readHands, testSwing, cellPos, G, P, startGame, finish, touchMove, buildNotes, SONGS, setSong: i => { songIdx = i; }, analyze, customEvents, setCustom: c => { CUSTOM = c; setCustomLevel(c.lv); songIdx = 3; }};
+window.__game = {resize, VR, drawVR, goVR, exitVR, S, CAM, blades, readHands, testSwing, cellPos, G, P, startGame, finish, touchMove, buildNotes, SONGS, setSong: i => { songIdx = i; }, analyze, customEvents, setCustom: c => { CUSTOM = c; setCustomLevel(c.lv); songIdx = 3; }};
 requestAnimationFrame(frame);
 }
 </script>
