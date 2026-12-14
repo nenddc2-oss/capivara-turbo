@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Capivara Turbo</title>
-<meta name="claude:search" content="Capivara Turbo é um jogo de corrida sem fim no navegador, em três pistas, num calçadão de madeira à beira-rio ao pôr do sol. Você guia uma capivara que desvia de caixotes, barreiras e quiosques sobre rodas e pega moedas. Dá para jogar com a câmera (mão para os lados, cabeça para cima pula e para baixo agacha), pelo teclado ou deslizando o dedo. É um endless runner de pistas.">
+<meta name="claude:search" content="Capivara Turbo é um jogo de corrida sem fim no navegador, em três pistas, num calçadão de madeira à beira-rio ao pôr do sol. Você guia uma capivara que desvia de caixotes, barreiras e quiosques sobre rodas e pega moedas. Dá para jogar com a câmera (mão para os lados muda de pista, para cima pula e para baixo agacha), pelo teclado ou deslizando o dedo. É um endless runner de pistas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -70,8 +70,8 @@ body.camon #cam canvas{flex:0 1 auto;width:100%;height:auto;max-height:calc(100%
   <p class="sub">Corra pelo calçadão, desvie dos obstáculos e pegue as moedas.</p>
   <div class="ctl">
     <b>Mão para o lado</b><span>muda de pista</span>
-    <b>Cabeça para cima</b><span>pula os caixotes</span>
-    <b>Cabeça para baixo</b><span>agacha sob as barreiras</span>
+    <b>Mão para cima</b><span>pula os caixotes</span>
+    <b>Mão para baixo</b><span>agacha sob as barreiras</span>
     <b>Quiosques</b><span>só dá para desviar</span>
   </div>
   <div class="btns">
@@ -98,7 +98,7 @@ body.camon #cam canvas{flex:0 1 auto;width:100%;height:auto;max-height:calc(100%
 
 <div id="calib" class="hidden">
   <div class="n" id="calibn">3</div>
-  <p id="calibtxt">Fique no meio, rosto para a tela, mão na frente do peito, e não se mexa.</p>
+  <p id="calibtxt">Segure a mão parada no meio. Esse vai ser o centro.</p>
 </div>
 
 <div id="pausebox" class="hidden">Pausado<div>Aperte P ou toque para continuar</div></div>
@@ -115,7 +115,7 @@ body.camon #cam canvas{flex:0 1 auto;width:100%;height:auto;max-height:calc(100%
     <button class="main" id="bAgain" type="button">Correr de novo</button>
     <button id="bMenu" type="button">Voltar ao início</button>
   </div>
-  <p class="note" id="oCamHint" hidden>Ou levante a cabeça para correr de novo.</p>
+  <p class="note" id="oCamHint" hidden>Ou levante a mão para correr de novo.</p>
 </div>
 
 <div id="cam" class="hidden">
@@ -688,11 +688,9 @@ $('mute').addEventListener('click', () => { muted = !muted; setMuteLabel(); try 
 /* ---------- camera (MediaPipe) ---------- */
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const HAND_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-const FACE_URL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
 const vid = $('vid'), prev = $('prev'), pc = prev.getContext('2d');
-const CAM = {ready: false, hand: null, face: null, last: -1, flip: 0, faceSeen: false, handSeen: false, faceX: 0.5, faceW: 0.2, faceH: 0.25, noseX: 0.5, noseY: 0.45, baseY: null, handX: 0.5, handY: 0.6, off: 0, zone: 0, head: 'n', d: 0, sens: 1, calib: null, lastHandAt: 0, lastFaceAt: 0};
-const THR = [0.42, 0.3, 0.2];
-const ENTER = 1.1, EXIT = 0.65;
+const CAM = {ready: false, hand: null, last: -1, handSeen: false, handX: 0.5, handY: 0.5, nx: 0.5, ny: 0.5, zone: 0, v: 'n', sens: 1, calib: null, lastHandAt: 0, hands: [], txt: ''};
+const TX = [0.17, 0.13, 0.1], TY = [0.13, 0.1, 0.075];
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 if (inFrame) $('frameNote').hidden = false;
 
@@ -702,15 +700,12 @@ async function startCamera(){
   const st = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 640}, height: {ideal: 480}, facingMode: 'user'}, audio: false});
   vid.srcObject = st; await vid.play();
   if (!CAM.hand){
-    $('loadtxt').textContent = 'Carregando a leitura da mão e do rosto (alguns segundos na primeira vez)…';
+    $('loadtxt').textContent = 'Carregando a leitura da mão (alguns segundos na primeira vez)…';
     const V = await import(MP + '/vision_bundle.mjs');
     const fs = await V.FilesetResolver.forVisionTasks(MP + '/wasm');
-    const make = async (cls, opts) => {
-      try { return await cls.createFromOptions(fs, Object.assign({}, opts, {baseOptions: {modelAssetPath: opts.url, delegate: 'GPU'}})); }
-      catch (e) { return await cls.createFromOptions(fs, Object.assign({}, opts, {baseOptions: {modelAssetPath: opts.url, delegate: 'CPU'}})); }
-    };
-    CAM.hand = await make(V.HandLandmarker, {url: HAND_URL, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5});
-    CAM.face = await make(V.FaceDetector, {url: FACE_URL, runningMode: 'VIDEO', minDetectionConfidence: 0.5});
+    const opts = {runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5};
+    try { CAM.hand = await V.HandLandmarker.createFromOptions(fs, Object.assign({}, opts, {baseOptions: {modelAssetPath: HAND_URL, delegate: 'GPU'}})); }
+    catch (e) { CAM.hand = await V.HandLandmarker.createFromOptions(fs, Object.assign({}, opts, {baseOptions: {modelAssetPath: HAND_URL, delegate: 'CPU'}})); }
   }
   CAM.ready = true;
   $('cam').classList.remove('hidden');
@@ -720,11 +715,11 @@ function camError(e){
   const name = e && e.name;
   let msg;
   if (inFrame) msg = 'Aqui dentro do Claude a câmera fica bloqueada, no computador e no celular, e não há como liberar por aqui. Por enquanto, dá para jogar deslizando o dedo ou com o teclado.';
-  else if (name === 'NotAllowedError') msg = 'O navegador recusou a câmera. Clique no ícone de câmera na barra de endereço, permita o acesso e tente de novo.';
-  else if (name === 'NotFoundError') msg = 'Não encontrei nenhuma câmera neste computador.';
-  else if (name === 'NotReadableError') msg = 'A câmera está sendo usada por outro programa. Feche o outro programa e tente de novo.';
-  else if (e && e.message === 'nodev') msg = 'Este navegador não oferece acesso à câmera nesta página. Tente abrir o arquivo no Chrome.';
-  else msg = 'Não consegui carregar a leitura da mão e do rosto. Confira a internet e tente de novo.';
+  else if (name === 'NotAllowedError') msg = 'O navegador recusou a câmera. Toque no ícone de câmera ou de cadeado na barra de endereço, permita o acesso e tente de novo.';
+  else if (name === 'NotFoundError') msg = 'Não encontrei nenhuma câmera neste aparelho.';
+  else if (name === 'NotReadableError') msg = 'A câmera está sendo usada por outro aplicativo. Feche o outro aplicativo e tente de novo.';
+  else if (e && e.message === 'nodev') msg = 'Este navegador não oferece acesso à câmera nesta página. Tente abrir no Chrome.';
+  else msg = 'Não consegui carregar a leitura da mão. Confira a internet e tente de novo.';
   $('camerrtxt').textContent = msg;
   show('camerr');
 }
@@ -733,87 +728,65 @@ function startCalib(){
   show(null);
   $('hud').classList.add('hidden');
   $('calib').classList.remove('hidden');
-  CAM.calib = {ys: [], hs: [], t0: performance.now()};
+  CAM.calib = {xs: [], ys: [], t0: performance.now()};
 }
 function calibTick(now){
   const c = CAM.calib; if (!c) return;
   const el = (now - c.t0) / 1000;
-  const faceOk = now - CAM.lastFaceAt < 400;
-  if (!faceOk){
-    c.t0 = now - Math.min(el, 0.5) * 1000; c.ys = []; c.hs = [];
-    $('calibn').textContent = '…';
-    $('calibtxt').textContent = 'Não estou vendo seu rosto. Fique de frente para a câmera, com luz no rosto.';
+  if (now - CAM.lastHandAt > 400){
+    c.t0 = now; c.xs = []; c.ys = [];
+    $('calibn').textContent = '✋';
+    $('calibtxt').textContent = 'Mostre a mão aberta no meio da câmera.';
     return;
   }
-  $('calibn').textContent = String(Math.max(1, Math.ceil(2.5 - el)));
-  $('calibtxt').textContent = 'Fique no meio, rosto para a tela, mão na frente do peito, e não se mexa.';
-  if (el >= 2.5 && c.ys.length >= 6){
-    const ys = c.ys.slice().sort((a, b) => a - b);
-    CAM.baseY = ys[ys.length >> 1];
-    CAM.head = 'n'; CAM.calib = null;
+  $('calibn').textContent = String(Math.max(1, Math.ceil(2 - el)));
+  $('calibtxt').textContent = 'Segure a mão parada no meio. Esse vai ser o centro.';
+  if (el >= 2 && c.xs.length >= 6){
+    const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    CAM.nx = med(c.xs); CAM.ny = med(c.ys);
+    CAM.zone = 0; CAM.v = 'n'; CAM.calib = null;
     $('calib').classList.add('hidden');
     $('hud').classList.remove('hidden');
     if (c.resume) { S.mode = 'play'; } else startGame();
   }
 }
-function readFace(r){
-  const d = r && r.detections && r.detections[0];
-  if (!d){ CAM.faceSeen = false; return; }
-  const vw = vid.videoWidth || 640, vh = vid.videoHeight || 480, bb = d.boundingBox;
-  const kp = d.keypoints && d.keypoints[2];
-  let nx = (bb.originX + bb.width / 2) / vw, ny = (bb.originY + bb.height * 0.55) / vh;
-  if (kp){ nx = kp.x > 1.5 ? kp.x / vw : kp.x; ny = kp.y > 1.5 ? kp.y / vh : kp.y; }
-  CAM.faceSeen = true; CAM.lastFaceAt = performance.now();
-  CAM.faceX = 1 - (bb.originX + bb.width / 2) / vw;
-  CAM.faceW = Math.max(0.04, bb.width / vw); CAM.faceH = Math.max(0.04, bb.height / vh);
-  CAM.noseX = 1 - nx; CAM.noseY = ny;
-  if (CAM.calib){ CAM.calib.ys.push(ny); return; }
-  headLogic();
-}
-function headLogic(){
-  if (CAM.baseY == null) return;
-  const T = THR[CAM.sens];
-  const d = (CAM.baseY - CAM.noseY) / CAM.faceH;
-  CAM.d = d;
-  if (CAM.head === 'n'){
-    if (d > T){ CAM.head = 'u'; headUp(); }
-    else if (d < -T * 0.85){ CAM.head = 'd'; slide(); }
-    else CAM.baseY += (CAM.noseY - CAM.baseY) * 0.015;
-  } else if (Math.abs(d) < T * 0.45) CAM.head = 'n';
-  else if (CAM.head === 'd' && S.mode === 'play') S.slide = Math.max(S.slide, 0.25);
-}
-function headUp(){
+function handUp(){
   if (S.mode === 'play') jump();
   else if (S.mode === 'over' && performance.now() - S.overAt > 1200) startGame();
 }
 function readHand(r){
   const L = (r && r.landmarks) || [];
   CAM.hands = L;
-  if (!L.length){ CAM.handSeen = false; return; }
-  let bo = null;
+  if (!L.length){ CAM.handSeen = false; if (performance.now() - CAM.lastHandAt > 500) CAM.v = 'n'; return; }
+  let best = null, bd = 1e9;
   for (const lm of L){
     const p = lm[9]; if (!p) continue;
-    const hx = 1 - p.x, off = (hx - CAM.faceX) / CAM.faceW;
-    if (bo === null || Math.abs(off) > Math.abs(bo)){ bo = off; CAM.handX = hx; CAM.handY = p.y; }
+    const hx = 1 - p.x, hy = p.y, d = Math.hypot(hx - CAM.handX, hy - CAM.handY);
+    if (d < bd){ bd = d; best = [hx, hy]; }
   }
-  if (bo === null){ CAM.handSeen = false; return; }
-  CAM.handSeen = true; CAM.lastHandAt = performance.now(); CAM.off = bo;
+  if (!best){ CAM.handSeen = false; return; }
+  CAM.handX = best[0]; CAM.handY = best[1];
+  CAM.handSeen = true; CAM.lastHandAt = performance.now();
+  if (CAM.calib){ CAM.calib.xs.push(CAM.handX); CAM.calib.ys.push(CAM.handY); return; }
+  const tx = TX[CAM.sens], ty = TY[CAM.sens];
+  const dx = CAM.handX - CAM.nx, dy = CAM.ny - CAM.handY;
   let z = CAM.zone;
-  if (z === 0){ if (bo < -ENTER) z = -1; else if (bo > ENTER) z = 1; }
-  else if (z === -1){ if (bo > ENTER) z = 1; else if (bo > -EXIT) z = 0; }
-  else { if (bo < -ENTER) z = -1; else if (bo < EXIT) z = 0; }
+  if (z === 0){ if (dx < -tx) z = -1; else if (dx > tx) z = 1; }
+  else if (z === -1){ if (dx > tx) z = 1; else if (dx > -tx * 0.6) z = 0; }
+  else { if (dx < -tx) z = -1; else if (dx < tx * 0.6) z = 0; }
   CAM.zone = z;
   if (S.mode === 'play') setLane(z);
+  if (CAM.v === 'n'){
+    if (dy > ty){ CAM.v = 'u'; handUp(); }
+    else if (dy < -ty){ CAM.v = 'd'; slide(); }
+  } else if (Math.abs(dy) < ty * 0.5) CAM.v = 'n';
+  else if (CAM.v === 'd' && S.mode === 'play') S.slide = Math.max(S.slide, 0.25);
 }
 function camStep(now){
   if (!CAM.ready || vid.readyState < 2) return;
   if (vid.currentTime === CAM.last) return;
   CAM.last = vid.currentTime;
-  CAM.flip ^= 1;
-  try {
-    if (CAM.flip) readFace(CAM.face.detectForVideo(vid, now));
-    else readHand(CAM.hand.detectForVideo(vid, now));
-  } catch (e) { console.warn(e); }
+  try { readHand(CAM.hand.detectForVideo(vid, now)); } catch (e) { console.warn(e); }
   drawPreview(now);
 }
 const FINGERS = [[0, 1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [0, 17, 18, 19, 20]];
@@ -835,23 +808,25 @@ function drawPreview(now){
   const w = prev.width, h = prev.height, c = pc;
   c.save(); c.translate(w, 0); c.scale(-1, 1); c.drawImage(vid, 0, 0, w, h); c.restore();
   c.fillStyle = 'rgba(20,10,40,.25)'; c.fillRect(0, 0, w, h);
-  const fx = CAM.faceX * w, th = ENTER * CAM.faceW * w;
-  const zx = [[0, fx - th], [fx - th, fx + th], [fx + th, w]][CAM.zone + 1];
-  c.fillStyle = 'rgba(255,211,77,.18)'; c.fillRect(zx[0], 0, zx[1] - zx[0], h);
-  c.strokeStyle = 'rgba(255,255,255,.7)'; c.setLineDash([6, 6]); c.lineWidth = 2;
-  c.beginPath(); c.moveTo(fx - th, 0); c.lineTo(fx - th, h); c.moveTo(fx + th, 0); c.lineTo(fx + th, h); c.stroke();
-  if (CAM.baseY != null){
-    const T = THR[CAM.sens];
-    c.strokeStyle = 'rgba(120,230,255,.8)';
-    for (const k of [-T, T * 0.85]){ const yy = (CAM.baseY - k * CAM.faceH) * h; c.beginPath(); c.moveTo(fx - th * 0.6, yy); c.lineTo(fx + th * 0.6, yy); c.stroke(); }
+  if (!CAM.calib){
+    const cx0 = CAM.nx * w, cy0 = CAM.ny * h, tx = TX[CAM.sens] * w, ty = TY[CAM.sens] * h;
+    c.fillStyle = 'rgba(255,211,77,.22)';
+    if (CAM.zone === -1) c.fillRect(0, 0, cx0 - tx, h);
+    if (CAM.zone === 1) c.fillRect(cx0 + tx, 0, w - cx0 - tx, h);
+    c.fillStyle = 'rgba(120,230,255,.22)';
+    if (CAM.v === 'u') c.fillRect(0, 0, w, cy0 - ty);
+    if (CAM.v === 'd') c.fillRect(0, cy0 + ty, w, h - cy0 - ty);
+    c.strokeStyle = 'rgba(255,255,255,.8)'; c.setLineDash([6, 6]); c.lineWidth = 2;
+    c.strokeRect(cx0 - tx, cy0 - ty, tx * 2, ty * 2);
+    c.setLineDash([]);
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '700 18px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('▲', cx0, Math.max(12, cy0 - ty - 14)); c.fillText('▼', cx0, Math.min(h - 12, cy0 + ty + 14));
+    c.fillText('◀', Math.max(12, cx0 - tx - 14), cy0); c.fillText('▶', Math.min(w - 12, cx0 + tx + 14), cy0);
   }
-  c.setLineDash([]);
-  const fresh = now - CAM.lastFaceAt < 400;
-  if (fresh){ c.fillStyle = '#7ae6ff'; c.beginPath(); c.arc(CAM.noseX * w, CAM.noseY * h, 6, 0, 7); c.fill(); }
   if (now - CAM.lastHandAt < 400) for (const lm of CAM.hands || []) blackHand(c, lm, w, h);
   const lane = ['esquerda', 'meio', 'direita'][CAM.zone + 1];
-  const head = {n: 'normal', u: 'para cima (pula)', d: 'para baixo (agacha)'}[CAM.head];
-  let txt = 'Mão: ' + (now - CAM.lastHandAt < 600 ? lane : 'não vejo a mão') + ' · Cabeça: ' + (fresh ? head : 'não vejo o rosto');
+  const v = {n: '', u: ' · pulando', d: ' · agachando'}[CAM.v];
+  const txt = now - CAM.lastHandAt < 600 ? 'Mão: ' + lane + v : 'Não vejo a mão';
   if (txt !== CAM.txt){ CAM.txt = txt; $('camtxt').textContent = txt; }
 }
 $('sens').addEventListener('change', e => { CAM.sens = +e.target.value; e.target.blur(); });
@@ -911,7 +886,7 @@ function frame(now){
   hud();
   requestAnimationFrame(frame);
 }
-window.__game = {S, CAM, jump, slide, moveLane, startGame, readHand, readFace, drawPreview};
+window.__game = {S, CAM, jump, slide, moveLane, startGame, readHand, drawPreview};
 requestAnimationFrame(frame);
 }
 </script>
