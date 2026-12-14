@@ -58,6 +58,15 @@ button.big.w{width:100%;margin:10px 0 0}
 .sk .ic{font-size:24px;width:44px;height:44px;border-radius:50%;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;border:2px solid #0006}
 .sk .pr{color:#ffd21a;font-weight:900;margin-top:2px}
 .sk.own .pr{color:#7dff8a}
+#bAdm{position:absolute;right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));font:800 13px system-ui;padding:9px 12px;border:0;border-radius:12px;background:#2c2752;color:#ffd21a;box-shadow:0 4px 0 #15122b;cursor:pointer}
+#adm{position:fixed;top:0;right:0;bottom:0;width:min(370px,94vw);z-index:8;background:#15122b;border-left:2px solid #3a3470;box-shadow:-10px 0 30px #000a;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));box-sizing:border-box;overflow:auto;transform:translateX(105%);transition:transform .25s}
+#adm.on{transform:none}
+#adm h3{margin:0 0 8px;font:900 20px system-ui;color:#ffd21a;display:flex;justify-content:space-between;align-items:center}
+#adm input{width:100%;box-sizing:border-box;font:700 17px system-ui;padding:12px;margin:5px 0;border-radius:12px;border:2px solid #3a3470;background:#0f0c22;color:#fff;outline:none}
+#adm .ab{font:800 14px system-ui;padding:10px 12px;border:0;border-radius:10px;background:#3a3470;color:#fff;cursor:pointer;margin:3px 4px 3px 0}
+#adm .grp{background:#1c1838;border:1px solid #3a3470;border-radius:12px;padding:10px;margin-bottom:8px}
+#adm .grp>b{display:block;margin-bottom:6px;color:#cfc8ff;font:800 13px system-ui}
+#adm .ab.x{min-width:0;background:#ff6b5a;color:#fff;padding:7px 12px;font-size:13px;margin:0}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head><body>
@@ -73,7 +82,8 @@ button.big.w{width:100%;margin:10px 0 0}
   <div class="row"><button class="big" id="bPlay">▶ JOGAR</button></div>
   <div class="row"><button class="big mid" id="bTop">🏆 Top sem moeda</button><button class="big mid" id="bShop">🛒 Loja de skins</button><button class="big mid" id="bCfg">⚙️ Configurações</button></div>
   <div id="note"></div>
-  <div id="how"><b>Celular:</b> deslize o dedo ← → para mudar de pista, ↑ (ou toque) para pular, ↓ para rolar.<br><b>Teclado:</b> setas ou A D W S · espaço pula.<br>Pule cavaletes e caixotes, role por baixo das barreiras altas, fuja dos trens que vêm na sua direção e não bata 2 vezes do lado de um trem!</div>
+  <button id="bAdm">🛠️ ADM</button>
+  <div id="how"><b>Celular:</b> deslize o dedo ← → para mudar de pista, ↑ (ou toque) para pular, ↓ para rolar.<br><b>Teclado:</b> setas ou A D W S · espaço pula.<br>Pule cavaletes e caixotes, role por baixo das barreiras altas, fuja dos trens que vêm na sua direção e não bata 2 vezes do lado de um trem! Sempre sobra uma pista sem moedas para o desafio sem moeda.</div>
 </div>
 
 <div id="login" class="ov" style="display:flex"><div class="card">
@@ -102,6 +112,16 @@ button.big.w{width:100%;margin:10px 0 0}
   <button class="big w" id="cOut" style="background:#ff6b5a;box-shadow:0 5px 0 #a8382b">Sair da conta</button>
   <button class="big w" id="cBack">Voltar</button>
 </div></div>
+
+<div id="adm">
+  <h3>🛠️ Painel ADM <button class="ab" id="aX">✕</button></h3>
+  <div id="admLock" class="grp"><b>Só para ADM</b>
+    <input id="a1" type="password" placeholder="Senha 1" autocomplete="off">
+    <input id="a2" type="password" placeholder="Senha 2" autocomplete="off">
+    <button class="big w" id="aGo">Entrar no painel</button><div class="msg" id="aMsg"></div></div>
+  <div id="admBody" style="display:none"></div>
+  <div class="msg" id="aSay" style="color:#7dff8a"></div>
+</div>
 
 <div id="shop">
   <div class="top"><div style="font:900 24px system-ui;color:#ffd21a">🛒 LOJA DE SKINS</div><div id="wal" style="font:900 20px system-ui;margin-top:2px"></div><div id="skName" style="font:800 17px system-ui;margin-top:2px"></div></div>
@@ -230,25 +250,27 @@ function makePow(kind,lane,z){const g=new THREE.Group();g.position.set(LANES[lan
 const lastZ=[0,0,0];
 function makeMover(l,z0,L){const len=Math.max(12,L-26);makeTrain(l,z0-24,len);const o=obs[obs.length-1];o.v=R(7,9.5);o.trig=52;o.mv=0;
   for(const s of[-1,1]){const gl=new THREE.Mesh(LAMPG,MAT.glow);gl.position.set(s*.72,.75,.12);gl.scale.setScalar(2.6);o.m.add(gl)}lastZ[l]=o.zb}
-// sequência de barreiras (cavalete, caixote ou barreira alta) numa pista sem trem
-function seqLane(l,z0,L){const x=LANES[l],bs=[];let d=R(2,7);
-  while(d<L-5){const z=z0-d,k=Math.random();if(k<.85&&lastZ[l]-z>=Math.max(10,speed*.62)){const t=k<.45?'L':'H';(t==='L'?makeLow:makeHigh)(l,z);bs.push({z,t});lastZ[l]=z}d+=Math.max(12,speed*.8)+R(0,7)}
-  for(let d2=3;d2<L-4;d2+=4.5){const z=z0-d2;if(!bs.some(b=>Math.abs(b.z-z)<3.2))addCoin(x,.8,z)}
-  const Hj=13.8*13.8/76;for(const b of bs){if(b.t==='L'){const sp=Math.min(34,speed+.17*Math.max(0,(P.z-b.z)/speed));for(let j=0;j<3;j++){const dd=(j-1)*3.4;addCoin(x,Math.max(.8,.6+Hj-19*(dd/sp)**2),b.z+dd)}}else addCoin(x,.7,b.z)}
+// sequência de barreiras (cavalete, caixote ou barreira alta) numa pista sem trem — bem espaçadas
+function seqLane(l,z0,L,coin){const x=LANES[l],bs=[];let d=R(4,10);
+  while(d<L-6){const z=z0-d,k=Math.random();if(k<.7&&lastZ[l]-z>=Math.max(18,speed*1.05)){const t=k<.38?'L':'H';(t==='L'?makeLow:makeHigh)(l,z);bs.push({z,t});lastZ[l]=z}d+=Math.max(20,speed*1.15)+R(0,10)}
+  if(coin){for(let d2=3;d2<L-4;d2+=4.5){const z=z0-d2;if(!bs.some(b=>Math.abs(b.z-z)<3.2))addCoin(x,.8,z)}
+    const Hj=13.8*13.8/76;for(const b of bs){if(b.t==='L'){const sp=Math.min(34,speed+.17*Math.max(0,(P.z-b.z)/speed));for(let j=0;j<3;j++){const dd=(j-1)*3.4;addCoin(x,Math.max(.8,.6+Hj-19*(dd/sp)**2),b.z+dd)}}else addCoin(x,.7,b.z)}}
   return bs}
 function genBlock(z0){const r=Math.random(),ln=[0,1,2].sort(()=>Math.random()-.5),kind=['S','S','S'];
   if(r<.14){kind[ln[0]]='TR';kind[ln[1]]='T';kind[ln[2]]='T'}
   else if(r<.38){kind[ln[0]]=Math.random()<.4?'TR':'T';kind[ln[1]]='T'}
   else if(r<.6){kind[ln[0]]=Math.random()<.35?'TR':'T'}
   else if(r<.78&&P.t>5){kind[ln[0]]='M';if(Math.random()<.5)kind[ln[1]]='T'}
-  const L=R(30,42)+Math.min(14,speed*.3)+(kind.includes('M')?16:0),tl=L-R(10,15),seq={};
-  for(let l=0;l<3;l++){const k=kind[l],x=LANES[l];
-    if(k==='T'){const zf=z0-R(0,4);makeTrain(l,zf,tl);lastZ[l]=zf-tl;for(let d=3;d<tl-2;d+=4.5)addCoin(x,3.85,zf-d)}
-    else if(k==='TR'){makeRamp(l,z0,9);makeTrain(l,z0-9,tl-6);lastZ[l]=z0-tl-3;for(let d=2;d<tl+1;d+=4.5)addCoin(x,Math.min(3.1,3.1*d/9)+.75,z0-d)}
+  // moedas só em 1 ou 2 pistas: sempre sobra uma pista sem nenhuma moeda (dá para fazer o desafio sem moeda)
+  const cand=[0,1,2].filter(l=>kind[l]==='S'),safe=cand.length?pick(cand):kind.indexOf('TR'),coinL=[0,1,2].filter(l=>l!==safe&&kind[l]!=='M').sort(()=>Math.random()-.5).slice(0,Math.random()<.55?1:2);
+  const L=R(36,50)+Math.min(14,speed*.3)+(kind.includes('M')?16:0),tl=L-R(10,15),seq={};
+  for(let l=0;l<3;l++){const k=kind[l],x=LANES[l],c=coinL.includes(l);
+    if(k==='T'){const zf=z0-R(0,4);makeTrain(l,zf,tl);lastZ[l]=zf-tl;if(c)for(let d=3;d<tl-2;d+=4.5)addCoin(x,3.85,zf-d)}
+    else if(k==='TR'){makeRamp(l,z0,9);makeTrain(l,z0-9,tl-6);lastZ[l]=z0-tl-3;if(c)for(let d=2;d<tl+1;d+=4.5)addCoin(x,Math.min(3.1,3.1*d/9)+.75,z0-d)}
     else if(k==='M')makeMover(l,z0,L);
-    else seq[l]=seqLane(l,z0,L)}
-  if(Math.random()<.14){const fl=Object.keys(seq);if(fl.length){const l=+pick(fl),z=z0-R(8,L-8);if(!seq[l].some(b=>Math.abs(b.z-z)<5))makePow(Math.random()<.55?'mag':'shoe',l,z)}}
-  return L}
+    else seq[l]=seqLane(l,z0,L,c)}
+  if(Math.random()<.14){const fl=Object.keys(seq).map(Number).filter(l=>l!==safe);if(fl.length){const l=pick(fl),z=z0-R(8,L-8);if(!seq[l].some(b=>Math.abs(b.z-z)<5))makePow(Math.random()<.55?'mag':'shoe',l,z)}}
+  return L+R(8,16)+speed*.25}
 function clearAll(){for(const o of obs)scene.remove(o.m);for(const p of pows)scene.remove(p.g);obs.length=coins.length=pows.length=0;nextZ=-60;lastZ.fill(0)}
 // ---------- personagens: robozinho branco + 15 skins para comprar com moedas ----------
 const GEO={},Gc=(k,f)=>GEO[k]||(GEO[k]=f());
@@ -333,7 +355,7 @@ function act(a){if(!P.run||P.dead)return;const onG=P.y<=P.ground+.06;
 function setLane(l){if(!P.run||P.dead)return;if(l!==P.lane){P.lane=l;snd(500,.05,'square',.04)}}
 // teclado e deslizar o dedo
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.code;if(['ArrowLeft','KeyA'].includes(k))act('L');else if(['ArrowRight','KeyD'].includes(k))act('R');else if(['ArrowUp','KeyW','Space'].includes(k)){act('U');e.preventDefault()}else if(['ArrowDown','KeyS'].includes(k)){act('D');e.preventDefault()}});
-let ts=null;addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('button,input,.ov,#shop'))return;const t=e.changedTouches[0];ts={x:t.clientX,y:t.clientY,t:performance.now()}},{passive:true});
+let ts=null;addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('button,input,.ov,#shop,#adm'))return;const t=e.changedTouches[0];ts={x:t.clientX,y:t.clientY,t:performance.now()}},{passive:true});
 addEventListener('touchend',e=>{if(!ts)return;const t=e.changedTouches[0],dx=t.clientX-ts.x,dy=t.clientY-ts.y;if(Math.max(Math.abs(dx),Math.abs(dy))<([40,28,18][CFG.sens]||28)){act('U')}else if(Math.abs(dx)>Math.abs(dy))act(dx<0?'L':'R');else act(dy<0?'U':'D');ts=null},{passive:true});
 // ---------- menu ----------
 let lastOver=false;
@@ -343,15 +365,16 @@ function showMenu(over){lastOver=over;$('menu').style.display='flex';drawAcct();
   if(P.coins===0)t+=`\n🚫🪙 Corrida SEM MOEDA: ${d} m${runNC?' — NOVO RECORDE SEM MOEDA!':''} (seu recorde: ${ACC?ACC.nc||0:0} m)`;
   if(ACC&&P.coins)t+=`\n+${P.coins} 🪙 na carteira (total: ${ACC.carteira})`;$('res').textContent=t}
 const score=()=>Math.floor(P.dist)+P.coins*10;
-function start(){if(!ACC)return;$('menu').style.display='none';$('note').textContent='';reset()}
+function start(){if(!ACC)return;$('adm').classList.remove('on');$('menu').style.display='none';$('note').textContent='';reset()}
 $('bPlay').onclick=()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}start()};
 // ---------- conta (nome + senha), carteira e top global ----------
 let DB=null,UID=null,ONLINE=false,NET='wait',ACC=null,runNC=false,accMode='new',busy=false;
 const normKey=n=>n.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim().replace(/\s+/g,'_').replace(/[^a-z0-9_-]/g,'').slice(0,16);
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const ALG=(window.crypto&&crypto.subtle)?'p':'f';
+const fh=s=>{let h1=0x9e3779b9,h2=0x85ebca6b;for(let r=0;r<3000;r++)for(let i=0;i<s.length;i++){const c=s.charCodeAt(i)^r;h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);h1^=h2>>>15;h2^=h1>>>13}return(h1>>>0).toString(16)+'-'+(h2>>>0).toString(16)};
 async function hashPw(pw,salt,alg){if(alg==='p'&&ALG==='p'){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:120000,hash:'SHA-256'},k,256))}
-  let h1=0x9e3779b9,h2=0x85ebca6b;const s=salt+'|'+pw;for(let r=0;r<3000;r++)for(let i=0;i<s.length;i++){const c=s.charCodeAt(i)^r;h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);h1^=h2>>>15;h2^=h1>>>13}return(h1>>>0).toString(16)+'-'+(h2>>>0).toString(16)}
+  return fh(salt+'|'+pw)}
 const accDoc=k=>DB.collection('data/users/'+UID).doc('conta-'+k);
 function wait(p,ms=12000){return Promise.race([p,new Promise((_,rj)=>setTimeout(()=>rj(new Error('tempo')),ms))])}
 const localAll=()=>LS.get('trilhosContas')||{},localPut=a=>{const all=localAll();all[a.key]=a;LS.set('trilhosContas',all)};
@@ -363,7 +386,7 @@ function pubRank(){if(!ONLINE||!ACC)return;const e={nome:ACC.nome,nc:+ACC.nc||0,
 function setMode(){$('lMode').textContent=NET==='wait'?'Conectando…':ONLINE?'🌐 Conta online: vale para o top global.':DB?'👀 Você pode ver o top global, mas sua conta fica só neste aparelho.':'📱 Modo local: a conta e o top ficam só neste aparelho.'}
 async function initNet(){const to=setTimeout(()=>{if(NET==='wait'){NET='local';setMode();autoLogin()}},15000);
   try{if(window.claude&&typeof claude.use==='function'){const[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
-      let uid=null,cw=null;if(user){try{uid=await user.id()}catch(e){}try{cw=await user.can('data.write')}catch(e){}}
+      let uid=null,cw=null;if(user){try{uid=await user.id()}catch(e){}try{cw=await user.can('data.write')}catch(e){}try{IS_OWNER=!!(await user.isOwner())}catch(e){}}
       if(db){DB=db;listenRank()}
       if(db&&uid&&cw!==false&&!ACC){UID=uid;ONLINE=true}}}catch(e){}
   clearTimeout(to);const was=NET;NET=ONLINE?'online':'local';setMode();if(!ACC&&(was==='wait'||ONLINE))autoLogin()}
@@ -392,7 +415,7 @@ async function doAcc(){if(busy)return;const lm=$('lMsg'),nome=$('uN').value.trim
 function loginOk(){LS.set('trilhosSessao',{k:ACC.key,on:ONLINE?1:0});ACC.skins=Array.isArray(ACC.skins)?ACC.skins.filter(i=>SK[i]):['robo'];if(!ACC.skins.includes('robo'))ACC.skins.unshift('robo');if(!ACC.skins.includes(ACC.skin))ACC.skin='robo';ACC.carteira=Math.max(0,+ACC.carteira||0);best=Math.max(0,+ACC.sc||0);
   $('login').style.display='none';$('uP').value='';$('lMsg').textContent='';setSkin(ACC.skin);showMenu(false)}
 function drawAcct(){$('acct').textContent=ACC?`👤 ${ACC.nome} · 🪙 ${ACC.carteira} · ${ONLINE?'🌐 online':'📱 neste aparelho'}`:''}
-function logout(){LS.del('trilhosSessao');ACC=null;$('cfg').style.display='none';$('menu').style.display='none';$('res').textContent='';$('login').style.display='flex';setTab('in')}
+function logout(){LS.del('trilhosSessao');ACC=null;$('adm').classList.remove('on');$('cfg').style.display='none';$('menu').style.display='none';$('res').textContent='';$('login').style.display='flex';setTab('in')}
 function endRun(){runNC=false;if(!ACC)return;const d=Math.floor(P.dist),t=Math.round(P.t*100)/100,s=score();let pub=false;
   ACC.carteira=(+ACC.carteira||0)+P.coins;ACC.corridas=(+ACC.corridas||0)+1;
   if(P.coins===0&&d>(+ACC.nc||0)){ACC.nc=d;ACC.nct=t;pub=runNC=true}
@@ -404,11 +427,12 @@ const maxD=t=>t<=111.76?15*t+.085*t*t:34*t-1061.8,okNC=(d,t)=>d>0&&d<=maxD(t)*1.
 function readRank(s){const out=[],n=v=>Number.isFinite(+v)?+v:0;for(const d of s.docs){const c=(d.data()||{}).contas;if(!c||typeof c!=='object')continue;
     for(const k of Object.keys(c).slice(0,20)){const e=c[k];if(!e||typeof e!=='object'||typeof e.nome!=='string'||!e.nome.trim())continue;out.push({uid:d.id,key:k,nome:e.nome.slice(0,16),nc:Math.floor(n(e.nc)),nct:n(e.nct),sc:Math.floor(n(e.sc)),sct:n(e.sct)})}}RK=out}
 function listenRank(){if(RKL||!DB)return;const col=DB.collection('ranking'),t0=setTimeout(()=>{if(!rkAt){$('rInfo').textContent='Não deu para carregar o top agora…'}},10000);
-  try{RKL=col.onSnapshot(s=>{readRank(s);if(!s.metadata.fromCache){rkAt=Date.now();clearTimeout(t0)}drawRank()},e=>{clearTimeout(t0);$('rInfo').textContent='O top global está fora do ar agora.'})}catch(e){}
+  try{RKL=col.onSnapshot(s=>{readRank(s);if(!s.metadata.fromCache){rkAt=Date.now();clearTimeout(t0)}drawRank();drawAdm()},e=>{clearTimeout(t0);$('rInfo').textContent='O top global está fora do ar agora.'})}catch(e){}
+  try{DB.doc('banidos/lista').onSnapshot(s=>{const b=s.exists&&s.data().b;BAN=b&&typeof b==='object'?b:{};drawRank();drawAdm()},()=>{})}catch(e){}
   setInterval(async()=>{try{const s=await wait(col.get());readRank(s);rkAt=Date.now();drawRank()}catch(e){}},120000)}
 const localRank=()=>Object.values(localAll()).filter(a=>a&&typeof a.nome==='string').map(a=>({uid:'',key:a.key,nome:a.nome.slice(0,16),nc:+a.nc||0,nct:+a.nct||0,sc:+a.sc||0,sct:+a.sct||0}));
 function drawRank(){if($('rk').style.display!=='flex')return;const L=$('rList'),loc=!ONLINE,nc=rkTab==='nc',src=DB?RK.concat(loc?localRank().map(e=>({...e,uid:'aqui'})):[]):localRank();
-  const arr=src.filter(e=>nc?okNC(e.nc,e.nct):okSC(e.sc,e.sct)).sort((a,b)=>nc?b.nc-a.nc:b.sc-a.sc).slice(0,50),st=L.scrollTop;L.textContent='';
+  const arr=src.filter(e=>!BAN[e.uid+'~'+e.key]&&(nc?okNC(e.nc,e.nct):okSC(e.sc,e.sct))).sort((a,b)=>nc?b.nc-a.nc:b.sc-a.sc).slice(0,50),st=L.scrollTop;L.textContent='';
   if(!arr.length){const p=document.createElement('div');p.className='small';p.textContent=nc?'Ninguém no top ainda. Corra sem pegar NENHUMA moeda para entrar!':'Ninguém no top ainda.';L.append(p)}
   arr.forEach((e,i)=>{const r=document.createElement('div');r.className='row2'+(ACC&&e.key===ACC.key&&(e.uid===UID||e.uid==='aqui'||(!DB&&loc))?' me':'');const p=document.createElement('span');p.className='p';p.textContent=i<3?['🥇','🥈','🥉'][i]:(i+1)+'º';
     const n=document.createElement('span');n.className='n';n.textContent=e.nome+(e.uid==='aqui'?' (só aqui)':'');const v=document.createElement('b');v.textContent=nc?e.nc+' m':e.sc+' pts';r.append(p,n,v);L.append(r)});
@@ -418,6 +442,31 @@ $('rNC').onclick=()=>{rkTab='nc';$('rNC').classList.add('on');$('rAll').classLis
 $('rAll').onclick=()=>{rkTab='sc';$('rAll').classList.add('on');$('rNC').classList.remove('on');drawRank()};
 $('bTop').onclick=()=>{$('menu').style.display='none';$('rk').style.display='flex';drawRank();clearInterval(rkTimer);rkTimer=setInterval(infoRank,5000)};
 $('rBack').onclick=()=>{$('rk').style.display='none';clearInterval(rkTimer);showMenu(lastOver)};
+// ---------- painel ADM ----------
+let ADM=false,BAN={},IS_OWNER=false;const ADMH='ad021eec-bf622f16';
+const admSay=t=>{$('aSay').textContent=t};
+function admBtn(t,f,c){const b=document.createElement('button');b.className='ab'+(c?' '+c:'');b.textContent=t;b.onclick=f;return b}
+function admGrp(t){const g=document.createElement('div');g.className='grp';const b=document.createElement('b');b.textContent=t;g.append(b);return g}
+function admRow(txt,...btns){const r=document.createElement('div');r.className='row2';const n=document.createElement('span');n.className='n';n.textContent=txt;r.append(n,...btns);return r}
+function admCoins(n){if(!ACC)return;ACC.carteira+=n;saveAcc();drawAcct();drawAdm();admSay(`+${n} moedas na conta ${ACC.nome}!`)}
+function admZeroLocal(k){const all=localAll();if(all[k]){Object.assign(all[k],{nc:0,nct:0,sc:0,sct:0});LS.set('trilhosContas',all)}if(ACC&&ACC.key===k&&!ONLINE){Object.assign(ACC,{nc:0,nct:0,sc:0,sct:0});best=0}drawAdm();admSay('Recordes zerados.')}
+async function admBan(id,info){if(!DB)return;if(!IS_OWNER){admSay('Só o dono do jogo pode fazer isso.');return}
+  try{const ref=DB.doc('banidos/lista'),s=await wait(ref.get());if(!s.exists&&s.metadata&&s.metadata.fromCache)throw 0;const b=Object.assign({},(s.exists&&s.data().b)||{});if(info)b[id]=info;else delete b[id];await wait(ref.set({b}));BAN=b;drawRank();drawAdm();admSay(info?'Tirado do top para todo mundo.':'Voltou para o top.')}
+  catch(e){admSay('Não deu agora. Tente de novo.')}}
+function drawAdm(){if(!ADM||!$('adm').classList.contains('on'))return;const box=$('admBody');box.textContent='';
+  if(ACC){const g=admGrp(`Minha conta: ${ACC.nome} · 🪙 ${ACC.carteira}`);
+    g.append(admBtn('+100 🪙',()=>admCoins(100)),admBtn('+1000 🪙',()=>admCoins(1000)),admBtn('🔓 Liberar todas as skins',()=>{ACC.skins=SKINS.map(x=>x.id);saveAcc();admSay('Todas as skins liberadas! Escolha na loja.')}),
+      admBtn('🧹 Zerar meus recordes',()=>{Object.assign(ACC,{nc:0,nct:0,sc:0,sct:0});best=0;saveAcc();pubRank();admSay('Seus recordes foram zerados.')}));box.append(g)}
+  const list=DB?RK:localRank(),g2=admGrp(DB?'Top global':'Top deste aparelho'),inf=document.createElement('div');inf.className='small';inf.style.textAlign='left';
+  inf.textContent=DB?`${list.length} conta(s) no top. `+(IS_OWNER?'Você é o dono: pode tirar quem roubou.':'Só o dono do jogo consegue tirar gente do top.'):`${list.length} conta(s) neste aparelho.`;g2.append(inf);
+  for(const e of[...list].sort((a,b)=>b.nc-a.nc||b.sc-a.sc).slice(0,60)){const id=e.uid+'~'+e.key;if(BAN[id])continue;
+    g2.append(admRow(`${e.nome} · ${e.nc} m · ${e.sc} pts`,DB?admBtn('Tirar',()=>admBan(id,{nome:e.nome,em:Date.now()}),'x'):admBtn('Zerar',()=>admZeroLocal(e.key),'x')))}
+  const bl=Object.entries(BAN);if(DB&&bl.length){const t=document.createElement('b');t.textContent='Tirados do top:';t.style.marginTop='8px';g2.append(t);for(const[id,v]of bl)g2.append(admRow(String(v&&v.nome||'?').slice(0,16),admBtn('Voltar',()=>admBan(id,null))))}
+  box.append(g2,admBtn('🔒 Fechar e trancar o painel',()=>{ADM=false;admSay('');admShow()}))}
+function admShow(){$('admLock').style.display=ADM?'none':'block';$('admBody').style.display=ADM?'block':'none';drawAdm()}
+function admTry(){if(fh('adm|'+$('a1').value.trim().toLowerCase()+'|'+$('a2').value.trim())===ADMH){ADM=true;$('a1').value=$('a2').value='';$('aMsg').textContent='';admSay('');admShow()}else $('aMsg').textContent='Senha errada.'}
+$('bAdm').onclick=()=>{$('adm').classList.add('on');admShow()};$('aX').onclick=()=>$('adm').classList.remove('on');$('aGo').onclick=admTry;
+for(const id of['a1','a2'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')admTry()});
 // ---------- configurações ----------
 const CFGDEF=[['som','🔊 Som',['Desligado','Ligado']],['vib','📳 Vibração',['Desligada','Ligada']],['gfx','🎨 Gráficos',['Leve','Médio','Bonito']],['sens','👆 Deslize',['Pouco sensível','Normal','Bem sensível']]];
 function drawCfg(){const L=$('cfgList');L.textContent='';for(const[k,lab,vals]of CFGDEF){const r=document.createElement('div');r.className='row2';const n=document.createElement('span');n.className='n';n.textContent=lab;const b=document.createElement('button');b.textContent=vals[CFG[k]]||vals[1];
