@@ -12,7 +12,7 @@ canvas#g{display:block;position:fixed;inset:0;width:100%;height:100%}
 #ctrl{left:calc(10px + env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));font:800 13px system-ui}
 #camBox{position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:calc(10px + env(safe-area-inset-bottom));width:180px;height:135px;border:2px solid rgba(255,255,255,.6);border-radius:12px;overflow:hidden;display:none;z-index:3;background:#000}
 #camBox canvas{width:100%;height:100%;display:block}
-#warn{left:50%;top:38%;transform:translate(-50%,-50%);font:900 34px system-ui;color:#ffd21a;opacity:0;transition:opacity .2s}
+#warn{left:50%;top:38%;transform:translate(-50%,-50%);font:900 clamp(20px,6.5vw,34px) system-ui;color:#ffd21a;opacity:0;transition:opacity .2s;text-align:center;width:92vw}
 #menu{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;background:radial-gradient(ellipse at center,rgba(20,10,40,.55),rgba(0,0,0,.85));padding:16px;box-sizing:border-box}
 #menu h1{font:900 clamp(34px,7vw,64px) system-ui;margin:0;color:#ffd21a;text-shadow:0 5px 0 #c0392b,0 8px 18px #000;letter-spacing:1px}
 #menu .sub{font:700 15px system-ui;opacity:.9;margin:6px 0 14px}
@@ -23,7 +23,9 @@ button.big:active{transform:translateY(3px);box-shadow:0 2px 0 #0005}
 #how{font:600 13px system-ui;opacity:.92;max-width:640px;line-height:1.45;margin-top:10px}
 #note{font:700 13px system-ui;color:#ffb3a8;max-width:560px;margin-top:8px;min-height:18px}
 #res{font:900 22px system-ui;margin:6px 0 4px;color:#fff}
-#ncb{top:calc(46px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));font:800 13px system-ui;color:#7dff8a;display:none}
+#ncb{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font:900 22px system-ui;color:#7dff8a;display:none;white-space:nowrap;text-align:center}
+#ncb.off{color:#ff8a7a}
+#ncb small{display:block;font:800 11px system-ui;opacity:.9}
 #acct{font:800 15px system-ui;margin:2px 0 8px;color:#fff}
 #res{white-space:pre-line}
 button.big.mid{font:800 15px system-ui;padding:11px 14px;background:#3a3470;color:#fff;box-shadow:0 5px 0 #221d45}
@@ -72,7 +74,7 @@ button.big.w{width:100%;margin:10px 0 0}
 </head><body>
 <canvas id="g"></canvas>
 <div id="sc" class="h">0</div><div id="co" class="h">🪙 0</div><div id="pw" class="h"></div>
-<div id="ncb" class="h">🚫🪙 SEM MOEDA</div>
+<div id="ncb" class="h"></div>
 <div id="warn" class="h">CUIDADO!</div>
 
 <div id="menu" style="display:none">
@@ -345,9 +347,9 @@ function setSkin(id){const S=SK[id]||SK.robo,old=RN.g,par=old.parent||scene,ry=o
 function animIdle(dt){const g=RN.g;g.position.set(0,0,0);g.rotation.x=g.rotation.z=0;g.rotation.y+=dt*.7;const s=Math.sin(P.t*2.2);RN.body.rotation.set(0,0,0);RN.body.position.y=.98+s*.012;RN.head.rotation.y=Math.sin(P.t*.9)*.35;
   RN.arms.forEach((a,i)=>{a.sh.rotation.set(s*.05,0,(i?1:-1)*.08);a.el.rotation.x=-.25});RN.legs.forEach(l=>{l.hp.rotation.x=0;l.kn.rotation.x=0})}
 // ---------- estado do jogo ----------
-const P={ground:0,lane:1,x:0,y:0,vy:0,z:0,roll:0,dead:false,stumble:0,mag:0,shoe:0,coins:0,dist:0,ph:0,run:false,t:0,deadT:0,hits:0,hitT:0,bumpCD:0};
+const P={ground:0,lane:1,x:0,y:0,vy:0,z:0,roll:0,dead:false,stumble:0,mag:0,shoe:0,coins:0,dist:0,ph:0,run:false,t:0,deadT:0,hits:0,hitT:0,bumpCD:0,ncT:0,ncOn:false};
 let speed=15,best=0;try{best=+localStorage.getItem('trilhosBest')||0}catch(e){}
-function reset(){clearAll();Object.assign(P,{ground:0,lane:1,x:0,y:0,vy:0,z:0,roll:0,dead:false,stumble:0,mag:0,shoe:0,coins:0,dist:0,ph:0,run:true,t:0,deadT:0,hits:0,hitT:0,bumpCD:0});speed=15;RN.g.rotation.set(0,0,0);chunks.forEach((c,i)=>c.position.z=-i*CH+CH);camera.position.set(0,3.4,6.5)}
+function reset(){clearAll();Object.assign(P,{ground:0,lane:1,x:0,y:0,vy:0,z:0,roll:0,dead:false,stumble:0,mag:0,shoe:0,coins:0,dist:0,ph:0,run:true,t:0,deadT:0,hits:0,hitT:0,bumpCD:0,ncT:0,ncOn:true});speed=15;RN.g.rotation.set(0,0,0);chunks.forEach((c,i)=>c.position.z=-i*CH+CH);camera.position.set(0,3.4,6.5)}
 function act(a){if(!P.run||P.dead)return;const onG=P.y<=P.ground+.06;
   if(a==='L'&&P.lane>0){P.lane--;SFX.roll&&snd(500,.05,'square',.04)}else if(a==='R'&&P.lane<2){P.lane++;snd(500,.05,'square',.04)}
   else if(a==='U'&&onG&&P.roll<=0){P.vy=P.shoe>0?20:13.8;SFX.jump()}else if(a==='U'&&onG){P.roll=0;P.vy=P.shoe>0?20:13.8;SFX.jump()}
@@ -363,12 +365,14 @@ function showMenu(over){lastOver=over;$('menu').style.display='flex';drawAcct();
   if(!over){$('res').textContent='';return}
   const d=Math.floor(P.dist);let t=`Você correu ${d} m e pegou ${P.coins} moeda${P.coins===1?'':'s'} · Pontos: ${score()} · Recorde: ${best}`;
   if(P.coins===0)t+=`\n🚫🪙 Corrida SEM MOEDA: ${d} m${runNC?' — NOVO RECORDE SEM MOEDA!':''} (seu recorde: ${ACC?ACC.nc||0:0} m)`;
+  t+=`\n⏱️ Tempo sem pegar moeda: ${fmtT(P.ncT)}${runTS?' — NOVO RECORDE DE TEMPO!':''} (seu recorde: ${fmtT(ACC?ACC.tsm:0)})`;
   if(ACC&&P.coins)t+=`\n+${P.coins} 🪙 na carteira (total: ${ACC.carteira})`;$('res').textContent=t}
 const score=()=>Math.floor(P.dist)+P.coins*10;
+const fmtT=t=>{const d=Math.floor(Math.max(0,+t||0)*10),m=Math.floor(d/600);return m+':'+String(Math.floor(d/10)%60).padStart(2,'0')+','+d%10};
 function start(){if(!ACC)return;$('adm').classList.remove('on');$('menu').style.display='none';$('note').textContent='';reset()}
 $('bPlay').onclick=()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}start()};
 // ---------- conta (nome + senha), carteira e top global ----------
-let DB=null,UID=null,ONLINE=false,NET='wait',ACC=null,runNC=false,accMode='new',busy=false;
+let DB=null,UID=null,ONLINE=false,NET='wait',ACC=null,runNC=false,runTS=false,accMode='new',busy=false;
 const normKey=n=>n.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim().replace(/\s+/g,'_').replace(/[^a-z0-9_-]/g,'').slice(0,16);
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const ALG=(window.crypto&&crypto.subtle)?'p':'f';
@@ -416,7 +420,7 @@ function loginOk(){LS.set('trilhosSessao',{k:ACC.key,on:ONLINE?1:0});ACC.skins=A
   $('login').style.display='none';$('uP').value='';$('lMsg').textContent='';setSkin(ACC.skin);showMenu(false)}
 function drawAcct(){$('acct').textContent=ACC?`👤 ${ACC.nome} · 🪙 ${ACC.carteira} · ${ONLINE?'🌐 online':'📱 neste aparelho'}`:''}
 function logout(){LS.del('trilhosSessao');ACC=null;$('adm').classList.remove('on');$('cfg').style.display='none';$('menu').style.display='none';$('res').textContent='';$('login').style.display='flex';setTab('in')}
-function endRun(){runNC=false;if(!ACC)return;const d=Math.floor(P.dist),t=Math.round(P.t*100)/100,s=score();let pub=false;
+function endRun(){runNC=runTS=false;if(!ACC)return;if(P.ncT>(+ACC.tsm||0)){ACC.tsm=Math.round(P.ncT*10)/10;runTS=true}const d=Math.floor(P.dist),t=Math.round(P.t*100)/100,s=score();let pub=false;
   ACC.carteira=(+ACC.carteira||0)+P.coins;ACC.corridas=(+ACC.corridas||0)+1;
   if(P.coins===0&&d>(+ACC.nc||0)){ACC.nc=d;ACC.nct=t;pub=runNC=true}
   if(s>(+ACC.sc||0)){ACC.sc=s;ACC.sct=t;pub=true}
@@ -435,7 +439,7 @@ function drawRank(){if($('rk').style.display!=='flex')return;const L=$('rList'),
   const arr=src.filter(e=>!BAN[e.uid+'~'+e.key]&&(nc?okNC(e.nc,e.nct):okSC(e.sc,e.sct))).sort((a,b)=>nc?b.nc-a.nc:b.sc-a.sc).slice(0,50),st=L.scrollTop;L.textContent='';
   if(!arr.length){const p=document.createElement('div');p.className='small';p.textContent=nc?'Ninguém no top ainda. Corra sem pegar NENHUMA moeda para entrar!':'Ninguém no top ainda.';L.append(p)}
   arr.forEach((e,i)=>{const r=document.createElement('div');r.className='row2'+(ACC&&e.key===ACC.key&&(e.uid===UID||e.uid==='aqui'||(!DB&&loc))?' me':'');const p=document.createElement('span');p.className='p';p.textContent=i<3?['🥇','🥈','🥉'][i]:(i+1)+'º';
-    const n=document.createElement('span');n.className='n';n.textContent=e.nome+(e.uid==='aqui'?' (só aqui)':'');const v=document.createElement('b');v.textContent=nc?e.nc+' m':e.sc+' pts';r.append(p,n,v);L.append(r)});
+    const n=document.createElement('span');n.className='n';n.textContent=e.nome+(e.uid==='aqui'?' (só aqui)':'');const v=document.createElement('b');v.textContent=nc?`${e.nc} m · ⏱️ ${fmtT(e.nct)}`:e.sc+' pts';r.append(p,n,v);L.append(r)});
   L.scrollTop=st;infoRank()}
 function infoRank(){$('rLive').style.display=DB?'inline-flex':'none';$('rInfo').textContent=!DB?'Top deste aparelho (modo local).':(rkAt?`Atualizado às ${new Date(rkAt).toLocaleTimeString('pt-BR')} · muda sozinho ao vivo e confere tudo de novo a cada 2 min`:'Carregando o top…')+(!ONLINE?'\nVocê só pode olhar: para entrar no top, o dono do jogo precisa te convidar.':'')}
 $('rNC').onclick=()=>{rkTab='nc';$('rNC').classList.add('on');$('rAll').classList.remove('on');drawRank()};
@@ -491,14 +495,14 @@ $('bShop').onclick=openShop;$('sBack').onclick=closeShop;
 // ---------- laço ----------
 const clock=new THREE.Clock();let shakeT=0;const warn=$('warn');
 let warnT=0;function say(t,ms=1200){warn.textContent=t;warn.style.opacity=1;clearTimeout(warnT);warnT=setTimeout(()=>warn.style.opacity=0,ms)}
-function crash(){if(P.dead)return;P.dead=true;P.deadT=0;SFX.crash();shakeT=.5;if(CFG.vib&&navigator.vibrate)try{navigator.vibrate(200)}catch(e){}endRun()}
+function crash(){if(P.dead)return;P.dead=true;P.ncOn=false;P.deadT=0;SFX.crash();shakeT=.5;if(CFG.vib&&navigator.vibrate)try{navigator.vibrate(200)}catch(e){}endRun()}
 // bater do lado de um trem: a 1ª vez só tropeça; a 2ª batida em menos de 10 s derruba
 function bump(){if(P.bumpCD>0)return false;P.bumpCD=.5;if(P.hits>0&&P.hitT>0){crash();return true}
   P.hits=1;P.hitT=10;P.stumble=2;shakeT=.25;SFX.bump();if(CFG.vib&&navigator.vibrate)try{navigator.vibrate(80)}catch(e){}say('CUIDADO! Mais uma batida e você cai!');return false}
 function horn(o){snd(196,.55,'sawtooth',.07);snd(247,.55,'sawtooth',.06);if(o.lane===P.lane)say('🚆 TREM VINDO!')}
 function update(dt){P.t+=dt;if(!P.run)return;
   if(P.dead){P.deadT+=dt;RN.g.rotation.x=Math.max(-1.45,RN.g.rotation.x-dt*4);if(P.deadT>1.3&&$('menu').style.display==='none')showMenu(true);return}
-  speed=Math.min(34,15+P.t*.17);const prevZ=P.z,prevX=P.x;P.z-=speed*dt;P.dist+=speed*dt;
+  if(P.ncOn)P.ncT+=dt;speed=Math.min(34,15+P.t*.17);const prevZ=P.z,prevX=P.x;P.z-=speed*dt;P.dist+=speed*dt;
   for(const o of obs)if(o.v){if(!o.mv&&o.zf<P.z&&P.z-o.zf<o.trig){o.mv=1;horn(o)}o.pzf=o.zf;if(o.mv){const dz=o.v*dt;o.zf+=dz;o.zb+=dz;o.m.position.z+=dz}}
   const tx=LANES[P.lane];P.x+=clamp(tx-P.x,-15*dt,15*dt);
   // chão (trilho, rampa ou teto do trem) e batidas
@@ -513,7 +517,7 @@ function update(dt){P.t+=dt;if(!P.run)return;
   if(P.roll>0)P.roll-=dt;if(P.stumble>0)P.stumble-=dt;if(P.mag>0)P.mag-=dt;if(P.shoe>0)P.shoe-=dt;if(P.bumpCD>0)P.bumpCD-=dt;if(P.hitT>0){P.hitT-=dt;if(P.hitT<=0)P.hits=0}
   // moedas e poderes
   for(let i=coins.length-1;i>=0;i--){const c=coins[i];if(P.mag>0&&Math.abs(c.z-P.z)<14){c.x+=(P.x-c.x)*Math.min(1,dt*8);c.y+=(P.y+.1-c.y)*Math.min(1,dt*8);c.z+=(P.z-c.z)*Math.min(1,dt*6)}
-    const lo=P.y-.05,hi=P.y+.85;if(c.z<=prevZ+.12&&c.z>=P.z-.12&&Math.abs(c.x-P.x)<.15&&c.y>=lo&&c.y<=hi){coins.splice(i,1);P.coins++;SFX.coin()}else if(c.z>P.z+12)coins.splice(i,1)}
+    const lo=P.y-.05,hi=P.y+.85;if(c.z<=prevZ+.12&&c.z>=P.z-.12&&Math.abs(c.x-P.x)<.15&&c.y>=lo&&c.y<=hi){coins.splice(i,1);P.coins++;SFX.coin();if(P.ncOn){P.ncOn=false;say('Pegou moeda! ⏱️ '+fmtT(P.ncT),1800)}}else if(c.z>P.z+12)coins.splice(i,1)}
   _ce.set(0,P.t*4,0);_cq.setFromEuler(_ce);let ci=0;for(const c of coins){if(c.z<P.z-200)continue;_cp.set(c.x,c.y,c.z);_cm.compose(_cp,_cq,_cs);coinIM.setMatrixAt(ci++,_cm)}coinIM.count=ci;coinIM.instanceMatrix.needsUpdate=true;
   for(let i=pows.length-1;i>=0;i--){const p=pows[i];p.g.rotation.y+=dt*2;p.g.position.y=1.2+Math.sin(P.t*3)*.15;if(Math.abs(p.g.position.z-P.z)<1&&Math.abs(p.g.position.x-P.x)<1&&P.y<2.5){if(p.kind==='mag')P.mag=12;else P.shoe=10;SFX.pow();scene.remove(p.g);pows.splice(i,1)}else if(p.g.position.z>P.z+12){scene.remove(p.g);pows.splice(i,1)}}
   for(let i=obs.length-1;i>=0;i--){const o=obs[i],zb=o.zb!==undefined?o.zb:o.z;if(zb>P.z+15){scene.remove(o.m);obs.splice(i,1)}}
@@ -525,7 +529,7 @@ function animRunner(dt){const g=RN.g,air=P.y>P.ground+.05;g.position.set(P.x,P.y
   if(air){RN.legs[0].hp.rotation.x=-1.1;RN.legs[0].kn.rotation.x=1.5;RN.legs[1].hp.rotation.x=.3;RN.legs[1].kn.rotation.x=.6;RN.arms[0].sh.rotation.x=-2.6;RN.arms[1].sh.rotation.x=-2.2;RN.arms.forEach(a=>a.el.rotation.x=-.4);return}
   RN.legs[0].hp.rotation.x=s*.95;RN.legs[1].hp.rotation.x=-s*.95;RN.legs[0].kn.rotation.x=Math.max(0,c)*1.5+.15;RN.legs[1].kn.rotation.x=Math.max(0,-c)*1.5+.15;
   RN.arms[0].sh.rotation.x=-s*.9;RN.arms[1].sh.rotation.x=s*.9;RN.arms.forEach(a=>a.el.rotation.x=-1.25)}
-function hud(){$('sc').textContent=score();$('co').textContent='🪙 '+P.coins;let t='';if(P.mag>0)t+=`🧲 Ímã ${P.mag.toFixed(0)}s<br>`;if(P.shoe>0)t+=`👟 Super pulo ${P.shoe.toFixed(0)}s<br>`;if(P.hitT>0&&!P.dead)t+=`⚠️ Batidas: 1/2 (${Math.ceil(P.hitT)}s)`;$('pw').innerHTML=t;$('ncb').style.display=P.run&&!P.dead&&!shopOn&&P.coins===0&&$('menu').style.display==='none'?'block':'none'}
+function hud(){$('sc').textContent=score();$('co').textContent='🪙 '+P.coins;let t='';if(P.mag>0)t+=`🧲 Ímã ${P.mag.toFixed(0)}s<br>`;if(P.shoe>0)t+=`👟 Super pulo ${P.shoe.toFixed(0)}s<br>`;if(P.hitT>0&&!P.dead)t+=`⚠️ Batidas: 1/2 (${Math.ceil(P.hitT)}s)`;$('pw').innerHTML=t;const nb=$('ncb');nb.style.display=P.run&&!shopOn&&$('menu').style.display==='none'?'block':'none';nb.className='h'+(P.ncOn?'':' off');nb.innerHTML=`⏱️ ${fmtT(P.ncT)}<small>${P.ncOn?'SEM MOEDA':'PAROU'}</small>`}
 function loop(){requestAnimationFrame(loop);const dt=Math.min(.05,clock.getDelta());
   if(shopOn){P.t+=dt;animIdle(dt);hud();renderer.render(studio,scam);return}
   update(dt);animRunner(dt);hud();
