@@ -1,8 +1,5 @@
-# capivara-turbo
-Capivara Turbo: corrida em 3 pistas controlada pela mão e pela cabeça
+# Zumbis no Quarto (beta)
 
-- Corta Batida (jogo de ritmo cortando blocos com a mão): /corta-batida/
+Jogo de tiro em realidade aumentada: a câmera do celular reconhece os móveis do quarto e zumbis saem de trás deles. Deite embaixo da cama ou da mesa para se esconder.
 
-- Fuga nos Trilhos (corrida nos trilhos: desvie dos trens, role por baixo das barreiras e pegue as moedas): /fuga-nos-trilhos/
-
-- Fuga nos Trilhos: só 3 fileiras de moedas (moeda nas 3 pistas e nenhum obstáculo): /modelos/
+Abra pelo link do GitHub Pages no Chrome (Android) ou Safari (iPhone) e permita câmera e movimento.
