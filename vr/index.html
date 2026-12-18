@@ -403,6 +403,7 @@ function drawHand(c, pts, size) {
 }
 const inR = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 function hitAt(x, y) {
+  if (scare.on) return scareHit(x, y);
   const fr = tvFrame(0); if (!fr || app.phase !== 'use' || reloc.lost) return null;
   const p = fr.unmap(x, y);
   for (const b of controls()) if (Math.hypot(p.x - b.cx, p.y - b.cy) < b.r * 1.25) return { kind: 'btn', id: b.id };
@@ -424,11 +425,14 @@ const maxScroll = () => Math.max(0, Math.ceil(yt.items.length / GRID.cols) * cel
 function click(h) {
   if (!h || h.kind === 'none') return;
   beep();
+  if (h.kind === 'scare') { if (h.id === 'again') scareStart(); else scareStop(); return; }
   if (h.kind === 'cfg') {
     const st = { sdn: ['scale', -.04], sup: ['scale', .04], idn: ['ipd', -4], iup: ['ipd', 4], ydn: ['dy', 4], yup: ['dy', -4] }[h.id];
     if (st) { cfg[st[0]] = +(cfg[st[0]] + st[1]).toFixed(2); cfg.scale = clamp(cfg.scale, .5, 1); cfg.ipd = clamp(cfg.ipd, -80, 80); cfg.dy = clamp(cfg.dy, -80, 80); saveCfg(); }
     if (h.id === 'reset') { cfg.scale = .82; cfg.ipd = 0; cfg.dy = 0; saveCfg(); }
     if (h.id === 'close') yt.view = 'home';
+    if (h.id === 'scare') scareStart();
+    if (h.id === 'rec') { recToggle(); yt.view = 'home'; }
     return;
   }
   if (yt.view === 'type' && h.kind !== 'search') { yt.view = 'home'; return; }
@@ -608,7 +612,7 @@ over.addEventListener('pointermove', e => {
   touch.moved = Math.max(touch.moved, Math.hypot(e.clientX - touch.x, e.clientY - touch.y));
   if (touch.moved < 8) return;
   const fr = tvFrame(0), p = fr && fr.unmap(touch.ex, touch.ey);
-  if (p && app.phase === 'use' && yt.view === 'home' && Math.abs(p.x) < .5 && p.y > TOP && p.y < BOT) yt.scroll = clamp(yt.scroll - dy / fr.s, 0, maxScroll());
+  if (p && !scare.on && app.phase === 'use' && yt.view === 'home' && Math.abs(p.x) < .5 && p.y > TOP && p.y < BOT) yt.scroll = clamp(yt.scroll - dy / fr.s, 0, maxScroll());
   else if (!gyro && !camOn) { cam.tyaw = wrap(cam.tyaw - dx / F); cam.tpitch = clamp(cam.tpitch + dy / F, -1.4, 1.4); }
 });
 over.addEventListener('pointerup', () => {
@@ -632,12 +636,12 @@ function updateDwell(now, x, y) {
 
 /* ---------- som e aviso ---------- */
 let ac = null;
-function unlockAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }
+function unlockAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); ensureBus(); } catch (e) {} }
 function beep(f = 880) {
   if (!ac) return;
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
   o.frequency.value = f; g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .12);
-  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + .13);
+  o.connect(g); g.connect(bus || ac.destination); o.start(t); o.stop(t + .13);
 }
 let toastMsg = '', toastT = 0;
 function toast(m) { toastMsg = m; toastT = performance.now() + 2600; }
@@ -746,6 +750,7 @@ function drawCurved(c, fr, cursorP, now, eye) {
 function cfgRects() {
   const out = [], rows = [['s', 'Tamanho da imagem'], ['i', 'Distância entre os olhos'], ['y', 'Altura']];
   rows.forEach(([k], r) => { const y = TOP + .14 + r * .09; out.push({ id: k + 'dn', label: '−', x: .1, y, w: .1, h: .07 }, { id: k + 'up', label: '+', x: .32, y, w: .1, h: .07 }); });
+  out.push({ id: 'scare', label: 'Desafio do Susto', x: -.42, y: TOP + .42, w: .4, h: .075 }, { id: 'rec', label: rec ? 'Parar gravação' : 'Gravar vídeo', x: .02, y: TOP + .42, w: .4, h: .075 });
   out.push({ id: 'reset', label: 'Padrão', x: -.3, y: BOT - .1, w: .22, h: .07 }, { id: 'close', label: 'Pronto', x: .08, y: BOT - .1, w: .22, h: .07 });
   return out;
 }
@@ -759,8 +764,163 @@ function drawCfg(c, s, cursorP) {
     c.fillStyle = on ? '#3ee6ff' : '#2a2d33'; rr(c, b.x, b.y, b.w, b.h, .02); c.fill();
     txt(c, s, b.label, b.x + b.w / 2, b.y + b.h / 2, b.label.length > 1 ? .022 : .04, on ? '#002' : '#fff', 800, 'center');
   }
-  txt(c, s, 'Diminua o tamanho se a imagem estiver distorcida nas bordas', 0, BOT - .15, .017, '#9ab', 500, 'center', .9);
+  txt(c, s, 'Diminua o tamanho se a imagem estiver distorcida nas bordas', 0, TOP + .105, .016, '#9ab', 500, 'center', .9);
+  txt(c, s, 'Jogos e vídeo', -.42, TOP + .395, .02, '#ff6b6b', 800);
 }
+/* ================= DESAFIO DO SUSTO ================= */
+const scare = { on: false, phase: 'hunt', t0: 0, armAt: 0, yaw: null, booT: 0, endT: 0, nextWhisper: 0, nextBeat: 0, flick: 0, said: false, nodes: [] };
+function out() { return bus || (ac && ac.destination); }
+function scareSound(kind, pan = 0, vol = .5) {
+  if (!ac) return;
+  const t = ac.currentTime, p = ac.createStereoPanner ? ac.createStereoPanner() : null;
+  if (p) { p.pan.value = clamp(pan, -1, 1); p.connect(out()); }
+  const dst = p || out();
+  const noise = (dur, type, freq, q, v, att = .01) => {
+    const n = Math.floor(ac.sampleRate * dur), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const s = ac.createBufferSource(); s.buffer = b; const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + att); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dst); s.start(t);
+  };
+  if (kind === 'beat') { for (const dt of [0, .22]) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(70, t + dt); o.frequency.exponentialRampToValueAtTime(38, t + dt + .15); g.gain.setValueAtTime(vol, t + dt); g.gain.exponentialRampToValueAtTime(.001, t + dt + .18); o.connect(g); g.connect(dst); o.start(t + dt); o.stop(t + dt + .2); } }
+  if (kind === 'whisper') { noise(1.4, 'bandpass', 2600, 3, vol * .5, .4); noise(1.1, 'bandpass', 1400, 5, vol * .35, .3); }
+  if (kind === 'knock') { for (const dt of [0, .35]) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 120; g.gain.setValueAtTime(vol, t + dt); g.gain.exponentialRampToValueAtTime(.001, t + dt + .12); o.connect(g); g.connect(dst); o.start(t + dt); o.stop(t + dt + .14); } }
+  if (kind === 'scream') {
+    noise(1.6, 'bandpass', 1800, .7, 1, .005); noise(1.4, 'lowpass', 600, .5, .9, .005);
+    for (const f0 of [420, 610, 890]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.6, t + .2); o.frequency.linearRampToValueAtTime(f0 * .7, t + 1.4); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.35, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + 1.5); o.connect(g); g.connect(dst); o.start(t); o.stop(t + 1.6); }
+  }
+}
+function droneStart() {
+  if (!ac) return;
+  const t = ac.currentTime, g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.18, t + 3); g.connect(out());
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380; f.connect(g);
+  for (const fr of [55, 58.3, 82.4]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(f); o.start(); scare.nodes.push(o); }
+  scare.nodes.push(g);
+}
+function droneStop() { for (const n of scare.nodes) { try { n.stop ? n.stop() : n.disconnect(); } catch (e) {} } scare.nodes = []; }
+function scareStart() {
+  unlockAudio();
+  each(q => q.pauseVideo());
+  Object.assign(scare, { on: true, phase: 'hunt', t0: performance.now(), armAt: performance.now() + 6000 + Math.random() * 8000, yaw: null, said: false, nextWhisper: 0, nextBeat: 0 });
+  yt.view = 'home'; droneStart();
+  toast('Tem alguma coisa no seu quarto... olhe em volta devagar');
+}
+function scareStop() { scare.on = false; droneStop(); toast('Você saiu do Desafio do Susto'); }
+function scareUpdate(now) {
+  if (!scare.on) return;
+  const look = scare.yaw == null ? Math.PI : Math.abs(wrap(scare.yaw - cam.yaw));
+  if (scare.phase === 'hunt') {
+    // arma o monstro sempre ATRÁS de você
+    if (now > scare.armAt && scare.yaw == null) scare.yaw = wrap(cam.yaw + Math.PI + (Math.random() - .5) * .8);
+    if (now > scare.nextBeat) { const near = scare.yaw == null ? 0 : 1 - look / Math.PI; scareSound('beat', 0, .25 + near * .5); scare.nextBeat = now + 1000 - near * 550; }
+    if (scare.yaw != null && now > scare.nextWhisper) { scareSound(Math.random() < .3 ? 'knock' : 'whisper', Math.sin(wrap(scare.yaw - cam.yaw)), .55); scare.nextWhisper = now + 2500 + Math.random() * 2500; }
+    if (scare.yaw != null && !scare.said && now - scare.armAt > 9000) {
+      scare.said = true;
+      try { const u = new SpeechSynthesisUtterance('olha pra trás'); u.lang = 'pt-BR'; u.rate = .7; u.pitch = .3; u.volume = .8; speechSynthesis.speak(u); } catch (e) {}
+    }
+    if (scare.yaw != null && look < .42) {      // virou e olhou: SUSTO!
+      scare.phase = 'boo'; scare.booT = now; scareSound('scream', 0, 1);
+      try { navigator.vibrate && navigator.vibrate([200, 60, 400, 60, 600]); } catch (e) {}
+    }
+  } else if (scare.phase === 'boo' && now - scare.booT > 1700) { scare.phase = 'end'; scare.endT = now; droneStop(); }
+  scare.flick = Math.random() < .04 ? 1 : scare.flick * .85;
+}
+function scareMenu(eyeW) {
+  const cx = eyeW / 2, cy = H / 2 + 40, w = 120, h = 46;
+  return [{ id: 'again', label: 'De novo', x: cx - w - 8, y: cy, w, h }, { id: 'exit', label: 'Sair', x: cx + 8, y: cy, w, h }];
+}
+function scareHit(x, y) {
+  if (scare.phase !== 'end') return null;
+  for (const b of scareMenu(eyes[0].w)) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { kind: 'scare', id: b.id };
+  return { kind: 'none' };
+}
+function drawMonster(c, x, y, r, t) {
+  c.save(); c.translate(x + (Math.random() - .5) * r * .08, y + (Math.random() - .5) * r * .08);
+  // cabelo
+  c.strokeStyle = '#050505'; c.lineCap = 'round';
+  for (let i = 0; i < 26; i++) { const a = -Math.PI + i / 25 * Math.PI, sway = Math.sin(t * 3 + i) * r * .05; c.lineWidth = r * .07; c.beginPath(); c.moveTo(Math.cos(a) * r * .55, -r * .55 + Math.sin(a) * r * .5); c.quadraticCurveTo(Math.cos(a) * r * .9 + sway, r * .2, Math.cos(a) * r * .8 + sway, r * 1.3); c.stroke(); }
+  // rosto
+  const g = c.createRadialGradient(0, -r * .1, r * .1, 0, 0, r * .8);
+  g.addColorStop(0, '#e8e3d6'); g.addColorStop(.7, '#a8a294'); g.addColorStop(1, '#3b3833');
+  c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, r * .55, r * .78, 0, 0, TAU); c.fill();
+  // rachaduras
+  c.strokeStyle = 'rgba(60,20,20,.6)'; c.lineWidth = r * .012;
+  c.beginPath(); c.moveTo(-r * .2, -r * .7); c.lineTo(-r * .12, -r * .45); c.lineTo(-r * .2, -r * .3); c.moveTo(r * .3, -r * .5); c.lineTo(r * .22, -r * .25); c.stroke();
+  // olhos
+  for (const sd of [-1, 1]) {
+    c.fillStyle = '#000'; c.beginPath(); c.ellipse(sd * r * .21, -r * .18, r * .15, r * .2, sd * .15, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(sd * r * .2, -r * .16, r * .028, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(120,0,0,.7)'; c.fillRect(sd * r * .21 - r * .01, -r * .02, r * .02, r * .2);   // lágrima de sangue
+  }
+  // boca enorme
+  c.fillStyle = '#0a0000'; c.beginPath(); c.ellipse(0, r * .38, r * .3, r * .32, 0, 0, TAU); c.fill();
+  c.fillStyle = '#efe9d8';
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI + (i + .5) / 9 * Math.PI, bx = Math.cos(a) * r * .28, by = r * .38 + Math.sin(a) * r * .3;
+    c.beginPath(); c.moveTo(bx - r * .03, by); c.lineTo(bx + r * .03, by); c.lineTo(bx, by + r * .09); c.closePath(); c.fill();
+    const a2 = (i + .5) / 9 * Math.PI, cx2 = Math.cos(a2) * r * .28, cy2 = r * .38 + Math.sin(a2) * r * .3;
+    c.beginPath(); c.moveTo(cx2 - r * .03, cy2); c.lineTo(cx2 + r * .03, cy2); c.lineTo(cx2, cy2 - r * .09); c.closePath(); c.fill();
+  }
+  c.restore();
+}
+function drawScare(c, eye, now, t) {
+  const W2 = eye.w, cx = W2 / 2;
+  // quarto escuro, luz piscando
+  const dark = scare.phase === 'boo' ? .2 : .55 + scare.flick * .35;
+  c.fillStyle = `rgba(0,0,0,${dark})`; c.fillRect(0, 0, W2, H);
+  const vg = c.createRadialGradient(cx, H / 2, H * .2, cx, H / 2, H * .75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.85)');
+  c.fillStyle = vg; c.fillRect(0, 0, W2, H);
+  if (scare.phase === 'hunt') {
+    // sombra passando de leve quando ele está perto de você aparecer
+    if (scare.yaw != null) { const d = wrap(scare.yaw - cam.yaw); if (Math.abs(d) < 1.1) { const x = cx + F * Math.tan(d); c.fillStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.ellipse(x, H * .55, 40, 130, 0, 0, TAU); c.fill(); } }
+    c.font = '700 13px Rubik,sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.55)';
+    c.fillText('Desafio do Susto · olhe em volta', cx, H - 22);
+  } else if (scare.phase === 'boo') {
+    const k = clamp((now - scare.booT) / 220, 0, 1), d = wrap(scare.yaw - cam.yaw), x = cx + F * Math.tan(d) * (1 - k);
+    drawMonster(c, x, H / 2, H * (.45 + k * .55), t);
+    c.fillStyle = `rgba(180,0,0,${.35 * (1 - (now - scare.booT) / 1700)})`; c.fillRect(0, 0, W2, H);
+  } else {
+    c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, W2, H);
+    c.textAlign = 'center'; c.fillStyle = '#ff2a2a'; c.font = `900 ${Math.min(64, W2 * .16)}px Rubik,sans-serif`;
+    c.fillText('SUSTO!', cx, H / 2 - 40);
+    c.fillStyle = '#fff'; c.font = '700 15px Rubik,sans-serif';
+    c.fillText('Aguentou ' + Math.round((scare.booT - scare.t0) / 1000) + ' segundos', cx, H / 2 - 4);
+    const hc2 = scareHit(cursorNow.x, cursorNow.y);
+    for (const b of scareMenu(W2)) {
+      const on = hc2 && hc2.id === b.id;
+      c.fillStyle = on ? '#ff2a2a' : 'rgba(30,30,34,.95)'; rr(c, b.x, b.y, b.w, b.h, 23); c.fill();
+      c.fillStyle = '#fff'; c.font = '800 15px Rubik,sans-serif'; c.textBaseline = 'middle'; c.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2); c.textBaseline = 'alphabetic';
+    }
+  }
+}
+let cursorNow = { x: 0, y: 0 };
+Object.assign(window.__vr || (window.__vr = {}), { scare, scareStart });
+
+/* ================= GRAVAR VÍDEO ================= */
+let bus = null, rec = null, recDest = null;
+const recCv = document.createElement('canvas'), recCtx = recCv.getContext('2d');
+function ensureBus() { if (ac && !bus) { bus = ac.createGain(); bus.connect(ac.destination); } }
+function recToggle() {
+  if (rec) { rec.stop(); return; }
+  unlockAudio(); ensureBus();
+  recCv.width = Math.round(W); recCv.height = Math.round(H);
+  const stream = recCv.captureStream ? recCv.captureStream(30) : null;
+  if (!stream || !window.MediaRecorder) { toast('Este celular não consegue gravar a tela'); return; }
+  try { recDest = ac.createMediaStreamDestination(); bus.connect(recDest); recDest.stream.getAudioTracks().forEach(tk => stream.addTrack(tk)); } catch (e) {}
+  const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const chunks = [];
+  rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 4e6 } : undefined);
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => {
+    const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' }), ext = (rec.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'quarto-vr-' + Date.now() + '.' + ext; document.body.appendChild(a); a.click(); a.remove();
+    try { recDest && bus.disconnect(recDest); } catch (e) {}
+    rec = null; toast('Vídeo salvo na pasta Downloads');
+  };
+  rec.start(1000); toast('Gravando... toque em Parar na engrenagem');
+}
+function recFrame() { if (!rec) return; recCtx.drawImage(base, 0, 0, recCv.width, recCv.height); recCtx.drawImage(over, 0, 0, recCv.width, recCv.height); }
+
 function drawCursor(c, x, y, prog, isHand, flash) {
   c.lineWidth = 3; c.strokeStyle = '#000'; c.beginPath(); c.arc(x, y, 11, 0, TAU); c.stroke();
   c.strokeStyle = fing.pinch ? '#3ee6ff' : '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, fing.pinch ? 7 : 11, 0, TAU); c.stroke();
@@ -781,6 +941,7 @@ function frame(now) {
     cam.roll += Math.abs(dR) > .06 ? dR * .2 : dR * .03;
     updateHand(now);
     relocate(now);
+    scareUpdate(now);
     if (app.phase === 'scan') {
       // fica parado olhando a superfície: a barra enche; mexeu, ela volta um pouco
       const spd = Math.hypot(wrap(cam.yaw - prevYaw), cam.pitch - prevPitch) / Math.max(dt, .001);
@@ -812,7 +973,7 @@ function frame(now) {
   // player do YouTube no lugar da tela
   ['tvL', 'tvR'].forEach((id, i) => {
     const el = $(id); if (i >= eyes.length) return;
-    const fr = running && app.phase === 'use' && yt.view === 'player' ? tvFrame(i) : null;
+    const fr = running && app.phase === 'use' && yt.view === 'player' && !scare.on ? tvFrame(i) : null;
     const vis = fr && !reloc.lost && fr.cx > -eyes[i].w * .6 && fr.cx < eyes[i].w * 1.6 && fr.cy > -H * .6 && fr.cy < H * 1.6;
     el.style.visibility = vis ? 'visible' : 'hidden';
     if (vis) el.style.transform = `translate(${fr.cx - 320}px,${fr.cy - 198.5}px) rotate(${fr.rot}rad) scale(${fr.s * 1.05 / 640})`;
@@ -824,6 +985,7 @@ function frame(now) {
     const cursor = handOn ? { x: fing.x, y: fing.y } : { x: eyes[0].w / 2, y: H / 2 };
     const prog = 0;
     const fr0 = tvFrame(0), cursorP = fr0 ? fr0.unmap(cursor.x, cursor.y) : null;
+    cursorNow = cursor;
     eyes.forEach((eye, i) => {
       octx.save(); octx.beginPath(); octx.rect(eye.vx, eye.vy, eye.w * eye.S, H * eye.S); octx.clip(); octx.translate(eye.vx, eye.vy); octx.scale(eye.S, eye.S);
       const cx = eye.w / 2;
@@ -841,7 +1003,8 @@ function frame(now) {
         octx.strokeText(msg, cx, H - 30); octx.fillText(msg, cx, H - 30);
       } else {
         const fr = tvFrame(i);
-        if (reloc.lost) {
+        if (scare.on) drawScare(octx, eye, now, now / 1000);
+        else if (reloc.lost) {
           octx.font = '700 14px Rubik,sans-serif'; octx.textAlign = 'center'; octx.lineWidth = 4; octx.strokeStyle = '#000'; octx.fillStyle = '#3ee6ff';
           const t = 'A tela ficou lá na parede. Volte e olhe para ela.'; octx.strokeText(t, cx, H - 28); octx.fillText(t, cx, H - 28);
         } else if (fr) drawCurved(octx, fr, cursorP, now, i);
@@ -870,6 +1033,8 @@ function frame(now) {
       octx.restore();
     });
     if (!mono) { octx.fillStyle = '#000'; octx.fillRect(W / 2 - 1, 0, 2, H); }
+    if (rec) for (const e of eyes) { octx.fillStyle = '#ff2a2a'; octx.beginPath(); octx.arc(e.vx + 18, e.vy + 18, 6, 0, TAU); octx.fill(); octx.font = '800 12px Rubik,sans-serif'; octx.textAlign = 'left'; octx.fillText('REC', e.vx + 28, e.vy + 22); }
+    recFrame();
   }
   requestAnimationFrame(frame);
 }
@@ -905,7 +1070,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '11';
+const VERSION = '12';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
