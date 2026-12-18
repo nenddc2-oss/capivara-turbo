@@ -49,7 +49,6 @@ details summary{cursor:pointer;font-weight:600}
     <li>Toque em <b>Começar</b>, permita câmera e movimento e <b>coloque o celular deitado no VR Box</b> (tire a tampa da frente para a câmera ver).</li>
     <li><b>Olhe para uma superfície lisa</b> (mesa ou parede) e fique parado por <b>20 segundos</b>. A tela do YouTube gruda nessa superfície e fica parada lá.</li>
     <li><b>Toque com o dedo</b> na superfície, em cima do vídeo ou do botão, para clicar. Para rolar, passe o dedo para cima ou para baixo.</li>
-    <li>Sem usar a mão: mire com a cabeça e segure a mira em cima por 2 segundos.</li>
   </ol>
   <button class="big" id="go">Começar no VR Box</button>
   <button class="ghost" id="mono">Testar sem VR Box (tela inteira)</button>
@@ -596,8 +595,7 @@ function frame(now) {
   if (running) {
     const handOn = now - fing.seen < 300;
     const cursor = handOn ? { x: fing.x, y: fing.y } : { x: eyes[0].w / 2, y: H / 2 };
-    // mira do olhar só quando a mão não aparece há um tempo (e nunca no teste com toque)
-    const prog = !mono && app.phase === 'use' && now - fing.seen > 4000 ? updateDwell(now, cursor.x, cursor.y) : 0;
+    const prog = 0;   // sem clique pelo olhar: só o dedo clica
     const fr0 = tvFrame(0), cursorP = fr0 ? fr0.unmap(cursor.x, cursor.y) : null;
     eyes.forEach((eye, i) => {
       octx.save(); octx.beginPath(); octx.rect(eye.x, 0, eye.w, H); octx.clip(); octx.translate(eye.x, 0);
@@ -627,7 +625,7 @@ function frame(now) {
         octx.fillStyle = 'rgba(0,0,0,.75)'; rr(octx, cx - tw / 2, 14, tw, 30, 15); octx.fill();
         octx.fillStyle = '#fff'; octx.fillText(toastMsg, cx, 29, eye.w - 30);
       }
-      if (app.phase === 'use') drawCursor(octx, cursor.x, cursor.y, prog, handOn, now - (fing.flash || 0) < 200);
+      if (app.phase === 'use' && handOn) drawCursor(octx, cursor.x, cursor.y, prog, handOn, now - (fing.flash || 0) < 200);
       octx.restore();
     });
     if (!mono) { octx.fillStyle = '#000'; octx.fillRect(W / 2 - 1, 0, 2, H); }
@@ -666,7 +664,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '3';
+const VERSION = '4';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
