@@ -12,7 +12,7 @@ fetch('https://api.piped.private.coffee/trending?region=BR').then(r => r.json())
       events: { onReady: e => { e.target.mute(); e.target.playVideo(); log(el + ' pronto ' + id); }, onStateChange: e => log(el + ' estado ' + e.data), onError: e => log(el + ' ERRO ' + e.data) } });
     const d1 = document.createElement('div'); d1.id = 'a'; document.body.appendChild(d1);
     const d2 = document.createElement('div'); d2.id = 'b'; document.body.appendChild(d2);
-    mk(vids[0], 'a'); mk(live[0], 'b');
+    mk('M7lc1UVf-VE', 'a'); mk(vids[1] || vids[0], 'b');
   };
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
 }).catch(e => log('falhou lista ' + e));
