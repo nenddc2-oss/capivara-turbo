@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
 :root{--blood:#e0262f;--toxic:#9be15d;--ink:#f4f1ea;--bg:#0b0b0d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -245,7 +246,7 @@ function trackRotation(now) {
   cam.tyaw = wrap(cam.tyaw + (yawSrc === 'gyro' ? dG : fl.yaw));
   if (!hasTilt && fl.ok) cam.tpitch = clamp(cam.tpitch + fl.pitch, -1.2, 1.2);
 }
-window.__zq = { cam };
+window.__zq = { cam, get zombies() { return zombies; } };
 
 /* arrastar para olhar quando não há giroscópio */
 let drag = null;
@@ -719,11 +720,12 @@ function spawn() {
   if (src) { yaw = wrap(src.yaw + rand(-.12, .12)); dist = clamp(src.dist + .4, 2.5, 7); }
   else { yaw = wrap(cam.yaw + rand(-2.4, 2.4)); dist = rand(4, 7); }
   zombies.push({ id: uid++, yaw, dist, wx: P.x + dist * Math.sin(yaw), wy: P.y + dist * Math.cos(yaw), hp: 3, state: 'rise', rise: 0, t: 0, atk: .8, flash: 0,
-    speed: .75 + wave * .08 + rand(0, .25), phase: rand(0, TAU), from: src ? NAMES[src.label] || src.label : null, groanT: rand(1, 4) });
+    speed: .75 + wave * .08 + rand(0, .25), phase: rand(0, TAU), from: src ? NAMES[src.label] || src.label : null, groanT: rand(1, 4), actor: zActor() });
   groan(.25, Math.sin(wrap(yaw - cam.yaw)));
 }
 
 function startGame() {
+  for (const z of zombies) zRemove(z);
   zombies = []; parts = []; hp = 100; score = 0; wave = 0; kills = 0; ammo = MAXAMMO; reloading = 0;
   running = true; waveBreak = 0;
   aimX = CX; aimY = CY; handChip();
@@ -787,6 +789,72 @@ function proj(yaw, el) {
   return { x: CX + F * Math.tan(d), y: CY - F * Math.tan(e) };
 }
 
+/* ---------- zumbis 3D (three.js) ---------- */
+const L3 = { ready: false, T: null, SU: null, r: null, scene: null, camera: null, model: null, floor: null, drawn: false, last: performance.now() };
+async function load3D() {
+  try {
+    const T = await import('three');
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    L3.SU = await import('three/addons/utils/SkeletonUtils.js'); L3.T = T;
+    const r = new T.WebGLRenderer({ alpha: true, antialias: true });
+    r.setPixelRatio(Math.min(1.5, devicePixelRatio || 1)); r.outputColorSpace = T.SRGBColorSpace; r.setClearColor(0, 0); r.localClippingEnabled = true;
+    L3.r = r; L3.scene = new T.Scene();
+    L3.camera = new T.PerspectiveCamera(50, 1, .05, 80); L3.camera.rotation.order = 'YXZ';
+    L3.scene.add(new T.HemisphereLight(0xdfe8ff, 0x2a2a30, 1.7));
+    const d = new T.DirectionalLight(0xffffff, 2); d.position.set(1.5, 3, 2); L3.scene.add(d);
+    L3.floor = new T.Plane(new T.Vector3(0, 1, 0), 1.5);   // nada aparece abaixo do chão (zumbi saindo da terra)
+    const g = await new Promise((res, rej) => new GLTFLoader().load('models/Soldier.glb', res, undefined, rej));
+    const box = new T.Box3().setFromObject(g.scene); g.unit = 1 / (box.max.y - box.min.y || 1); g.minY = box.min.y;
+    L3.model = g; L3.ready = true;
+    for (const z of zombies) if (!z.actor && z.state !== 'die') z.actor = zActor();
+  } catch (e) { L3.ready = false; }
+}
+function zActor() {
+  if (!L3.ready) return null;
+  const T = L3.T, g = L3.model, obj = L3.SU.clone(g.scene), H3 = 1.75;
+  obj.traverse(m => {
+    if (!m.isMesh) return;
+    m.frustumCulled = false; m.material = m.material.clone();
+    m.material.color.multiply(new T.Color(.5, .7, .42));             // pele e roupa esverdeadas de zumbi
+    m.material.clippingPlanes = [L3.floor];
+  });
+  obj.scale.setScalar(g.unit * H3); obj.position.y = -g.minY * g.unit * H3;
+  obj.rotation.y = Math.PI;   // o modelo vem de costas: vira de frente para você
+  const holder = new T.Group(); holder.rotation.order = 'YXZ'; holder.add(obj);
+  const sh = new T.Mesh(new T.CircleGeometry(.34, 24), new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: .4, depthWrite: false }));
+  sh.rotation.x = -Math.PI / 2; sh.position.y = .01; holder.add(sh);
+  L3.scene.add(holder);
+  return { holder, mixer: new T.AnimationMixer(obj), clips: g.animations, act: null, cur: '' };
+}
+function zPlay(a, name, ts = 1) {
+  if (!a) return;
+  if (a.cur === name) { if (a.act) a.act.setEffectiveTimeScale(ts); return; }
+  const c = a.clips.find(c => c.name.toLowerCase() === name); if (!c) return;
+  const act = a.mixer.clipAction(c); act.reset(); act.setEffectiveTimeScale(ts); act.fadeIn(.25).play();
+  if (a.act) a.act.fadeOut(.25);
+  a.act = act; a.cur = name;
+}
+function zRemove(z) { if (z.actor) { L3.scene.remove(z.actor.holder); z.actor = null; } }
+function render3D(now) {
+  const dt = Math.min(.05, (now - L3.last) / 1000); L3.last = now; L3.drawn = false;
+  if (!L3.ready || !zombies.some(z => z.actor)) return;
+  L3.floor.constant = eyeH;
+  for (const z of zombies) {
+    const a = z.actor; if (!a) continue;
+    a.holder.position.set(z.dist * Math.sin(z.yaw), -eyeH - (z.state === 'rise' ? (1 - z.rise) * 1.8 : 0), -z.dist * Math.cos(z.yaw));
+    a.holder.rotation.y = -z.yaw;
+    a.holder.rotation.x = z.state === 'die' ? -Math.min(1, z.t / .6) * 1.45 : 0;
+    a.holder.visible = z.dist < 12;
+    zPlay(a, z.state === 'walk' ? 'walk' : z.state === 'attack' ? 'run' : 'idle', z.state === 'walk' ? z.speed / .8 : z.state === 'attack' ? 1.6 : 1);
+    a.mixer.update(dt);
+  }
+  const r = L3.r, c = L3.camera, w = Math.round(W), h = Math.round(H);
+  const pr = r.getPixelRatio();
+  if (r.domElement.width !== Math.round(w * pr) || r.domElement.height !== Math.round(h * pr)) r.setSize(w, h, false);
+  c.aspect = W / H; c.fov = 2 * Math.atan(H / 2 / F) * 180 / Math.PI; c.updateProjectionMatrix();
+  c.rotation.set(cam.pitch, -cam.yaw, -cam.roll);
+  r.render(L3.scene, c); L3.drawn = true;
+}
 /* ---------- desenho do zumbi ---------- */
 function drawZombie(z, t) {
   const footEl = -Math.atan(eyeH / z.dist), headEl = Math.atan((1.75 - eyeH) / z.dist);
@@ -800,6 +868,11 @@ function drawZombie(z, t) {
   const ph2 = t * (z.state === 'search' ? 3 : 5) * (z.speed / .4) + z.phase;
   const sway = Math.sin(ph2 * .5) * 4 * u;
   const alpha = clamp(1.35 - z.dist / 8, .35, 1) * (1 - dieK * .6);
+  if (z.actor && L3.ready) {   // zumbi 3D: aqui só a caixa de acerto e o "?"
+    if (z.state === 'search') { ctx.save(); ctx.fillStyle = '#9fd3ff'; ctx.font = `800 ${Math.max(14, 22 * u)}px Rubik,sans-serif`; ctx.textAlign = 'center'; ctx.fillText('?', x, fy - 108 * u + Math.sin(t * 4) * 3); ctx.restore(); }
+    if (z.state !== 'die' && rise > .5) { const top = fy - h * rise; z.box = { x0: x - 26 * u, x1: x + 26 * u, y0: top, y1: fy, head: fy - 80 * u }; } else z.box = null;
+    return;
+  }
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -948,6 +1021,8 @@ function frame(now) {
   const order = zombies.slice().sort((a, b) => b.dist - a.dist);
   for (const z of order) drawZombie(z, t);
   ctx.restore();
+  render3D(now);
+  if (L3.drawn) ctx.drawImage(L3.r.domElement, 0, 0, W, H);
 
   // caixas da detecção (efeito de escaneamento)
   const age = (now - lastDetT) / 1000;
@@ -1058,7 +1133,7 @@ function update(dt, t) {
     }
   }
   for (const z of zombies) toWorld(z);
-  zombies = zombies.filter(z => !(z.state === 'die' && z.t > 1.1));
+  zombies = zombies.filter(z => { const keep = !(z.state === 'die' && z.t > 1.1); if (!keep) zRemove(z); return keep; });
 
   if (wave > 0 && toSpawn === 0 && zombies.length === 0 && running) {
     if (waveBreak <= 0) { waveBreak = 3.5; score += 250; say('Onda limpa!', '+250 · próxima chegando', 2.5); hud(); }
@@ -1085,7 +1160,7 @@ async function begin(withCam) {
       const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       video.srcObject = st; await video.play().catch(() => {});
       camOn = true; lumT0 = performance.now(); baseLum = 0; yawSrc = gyro ? 'gyro' : 'flow'; srcT = performance.now(); sensorChip();
-      loadModel(); loadHands();
+      loadModel(); loadHands(); load3D();
     } catch (e) {
       camOn = false;
       say('Sem câmera', 'Permita a câmera ou abra por um link https', 3);
@@ -1096,7 +1171,7 @@ async function begin(withCam) {
     setScan(gyro ? 'Modo teste' : 'Modo teste · arraste para olhar');
     const fake = [['bed', 0, 3.2, 1.9, .6, '#3d3247'], ['chair', 1.6, 2.6, .5, .9, '#4b3a2a'], ['couch', -1.8, 3.8, 1.8, .85, '#2f3f3a'], ['dining table', 3.0, 3, 1.2, .75, '#4a3526']];
     for (const [label, yaw, dist, w, h, color] of fake) objs.push({ label, yaw, dist, wx: dist * Math.sin(yaw), wy: dist * Math.cos(yaw), w, h, color, seen: Infinity, spawn: true, fake: true });
-    startGame();
+    load3D(); startGame();
   } else enterScan();
 }
 $('go').addEventListener('click', () => begin(true));
@@ -1107,7 +1182,7 @@ document.addEventListener('visibilitychange', () => { paused = document.hidden; 
 requestAnimationFrame(frame);
 
 /* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
-const VERSION = '7';
+const VERSION = '8';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
   const m = txt.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
