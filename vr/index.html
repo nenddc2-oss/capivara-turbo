@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Quarto VR — beta</title>
+<meta name="theme-color" content="#000000">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--acc:#3ee6ff;--ink:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none}
+#cam{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none}
+#base,#over{position:fixed;inset:0;width:100%;height:100%}
+#base{z-index:1}
+#over{z-index:3;pointer-events:none}
+.eye{position:fixed;top:0;height:100%;overflow:hidden;z-index:2;pointer-events:none}
+.tv{position:absolute;left:0;top:0;width:640px;height:360px;transform-origin:50% 50%;background:#111;border:10px solid #1b1b1f;border-radius:14px;box-shadow:0 0 0 2px #333,0 20px 60px #000c;overflow:hidden}
+.tv .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;font:600 26px Rubik,sans-serif;text-align:center;padding:20px}
+.tv iframe,.tv .yt{position:absolute;inset:0;width:100%;height:100%;border:0}
+button,textarea{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#start{position:fixed;inset:0;z-index:10;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px);background:radial-gradient(circle at 50% 20%,#0d3a46 0%,#03080b 70%)}
+#start h1{font:800 clamp(38px,10vw,60px)/1 Rubik,sans-serif;margin:0 0 6px;color:var(--acc)}
+.tag{display:inline-block;background:var(--acc);color:#002;font-weight:800;font-size:13px;border-radius:6px;padding:2px 8px;margin-bottom:14px}
+#start ol{text-align:left;max-width:480px;margin:0 0 14px;padding-left:22px;color:#d6eef3;font-size:15px}
+#start li{margin:5px 0}
+#start li b{color:#fff}
+#start label{display:block;max-width:480px;width:100%;text-align:left;font-weight:600;font-size:14px;color:#bfe;margin-bottom:4px}
+#links{width:100%;max-width:480px;min-height:76px;border-radius:12px;border:2px solid #2a5560;background:#061418;color:#fff;padding:10px;font-size:16px;user-select:text;-webkit-user-select:text}
+.big{min-height:56px;width:min(100%,380px);border-radius:16px;background:var(--acc);color:#002;font-weight:800;font-size:18px;border:0;margin-top:14px;box-shadow:0 5px 0 #0a7f91;cursor:pointer}
+.ghost{margin-top:10px;min-height:48px;width:min(100%,380px);border-radius:14px;background:transparent;border:2px solid #fff4;color:#dfe;font-weight:600;cursor:pointer}
+.note{font-size:13px;color:#8ab;max-width:460px;margin-top:12px}
+.note a{color:var(--acc)}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="base"></canvas>
+<div class="eye" id="eyeL"><div class="tv" id="tvL"><div class="msg">Carregando YouTube…</div><div class="yt" id="ytL"></div></div></div>
+<div class="eye" id="eyeR"><div class="tv" id="tvR"><div class="msg">Carregando YouTube…</div><div class="yt" id="ytR"></div></div></div>
+<canvas id="over"></canvas>
+
+<div id="start">
+  <h1>Quarto VR</h1>
+  <div class="tag">REALIDADE MISTA · BETA</div>
+  <ol>
+    <li>Toque em <b>Começar</b>, permita câmera e movimento e <b>coloque o celular deitado no VR Box</b>. A câmera precisa ficar livre (tire a tampa da frente).</li>
+    <li>Você vê o seu quarto com uma <b>TV virtual</b>. Olhe para uma parede e <b>faça pinça</b> (encoste o polegar no indicador) na frente da câmera para <b>prender a TV ali</b>.</li>
+    <li>A TV fica parada na parede: se você olha para o lado, ela sai da vista; quando volta, ela está lá.</li>
+    <li><b>Mão:</b> o cursor segue o seu dedo; faça pinça para clicar e pinça arrastando para rolar a lista. <b>Sem a mão:</b> mire com a cabeça e segure a mira em cima de um botão por 1,5 s.</li>
+  </ol>
+  <label for="links">Seus vídeos do YouTube (cole os links, um por linha):</label>
+  <textarea id="links" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+  <button class="big" id="go">Começar no VR Box</button>
+  <button class="ghost" id="mono">Testar sem VR Box (tela inteira)</button>
+  <p class="note"><a href="../">Zumbis no Quarto</a> · <a href="../penalti/">Pênalti</a></p>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const video = $('cam'), base = $('base'), bctx = base.getContext('2d'), over = $('over'), octx = over.getContext('2d');
+const D2R = Math.PI / 180, TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrap = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
+
+/* ---------- tela: um olho (teste) ou dois olhos (VR Box) ---------- */
+let W, H, DPR, F, eyes = [], mono = false, camOn = false, running = false;
+function layout() {
+  DPR = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  for (const c of [base, over]) { c.width = W * DPR; c.height = H * DPR; }
+  eyes = mono ? [{ x: 0, w: W }] : [{ x: 0, w: W / 2 }, { x: W / 2, w: W / 2 }];
+  F = mono ? Math.max(W, H) * .8 : H * 1.07;       // pixels por radiano no olho
+  $('eyeL').style.left = '0px'; $('eyeL').style.width = eyes[0].w + 'px';
+  $('eyeR').style.display = mono ? 'none' : 'block';
+  if (!mono) { $('eyeR').style.left = eyes[1].x + 'px'; $('eyeR').style.width = eyes[1].w + 'px'; }
+}
+addEventListener('resize', layout); layout();
+
+/* recorte da câmera para cada olho */
+function crop(ew) {
+  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, a = ew / H;
+  let sw, sh;
+  if (vw / vh > a) { sh = vh; sw = vh * a; } else { sw = vw; sh = vw / a; }
+  return { vw, vh, sx: (vw - sw) / 2, sy: (vh - sh) / 2, sw, sh, k: ew / sw };
+}
+
+/* ---------- movimento da cabeça: giroscópio, ou a imagem da câmera ---------- */
+const cam = { yaw: 0, pitch: 0, roll: 0, tyaw: 0, tpitch: 0, troll: 0 };
+let gyro = false, gyroYaw = null, prevGY = null, hasTilt = false, yawSrc = 'gyro';
+function screenAngle() { return ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * D2R; }
+addEventListener('deviceorientation', e => {
+  if (e.beta == null) return;
+  hasTilt = true; if (e.alpha != null) gyro = true;
+  const a = (e.alpha || 0) * D2R, b = e.beta * D2R, g = (e.gamma || 0) * D2R;
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
+  const m = [ca*cg - sa*sb*sg, -sa*cb, ca*sg + sa*sb*cg, sa*cg + ca*sb*sg, ca*cb, sa*sg - ca*sb*cg, -cb*sg, sb, cb*cg];
+  const mul = (x, y, z) => [m[0]*x + m[1]*y + m[2]*z, m[3]*x + m[4]*y + m[5]*z, m[6]*x + m[7]*y + m[8]*z];
+  const f = mul(0, 0, -1), s = screenAngle(), up = mul(Math.sin(s), Math.cos(s), 0), rt = mul(Math.cos(s), -Math.sin(s), 0);
+  if (e.alpha != null) gyroYaw = Math.atan2(f[0], f[1]);
+  cam.tpitch = Math.asin(clamp(f[2], -1, 1));
+  cam.troll = Math.atan2(-rt[2], up[2]);
+});
+const fc = document.createElement('canvas'); fc.width = 80; fc.height = 60;
+const fctx = fc.getContext('2d', { willReadFrequently: true });
+let fPrev = null, fT = 0, flowAbs = 0, gyroAbs = 0, srcT = 0;
+function flowStep(now) {
+  const out = { yaw: 0, pitch: 0, ok: false };
+  if (!camOn || video.readyState < 2 || now - fT < 40) return out;
+  fT = now;
+  let d; try { fctx.drawImage(video, 0, 0, 80, 60); d = fctx.getImageData(0, 0, 80, 60).data; } catch (e) { return out; }
+  const cur = new Float32Array(4800); let mean = 0;
+  for (let i = 0, j = 0; i < 4800; i++, j += 4) { cur[i] = d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11; mean += cur[i]; }
+  mean /= 4800;
+  const prev = fPrev; fPrev = cur; if (!prev) return out;
+  let varc = 0; for (let i = 0; i < 4800; i += 7) varc += Math.abs(cur[i] - mean);
+  if (varc / 686 < 4) return out;
+  const R = 12, W2 = 2 * R + 1, sads = new Float64Array(W2 * W2);
+  let best = Infinity, bx = 0, by = 0;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    let s = 0;
+    for (let y = R; y < 60 - R; y += 2) { const ro = y * 80, rp = (y + dy) * 80 + dx; for (let x = R; x < 80 - R; x += 2) s += Math.abs(cur[ro + x] - prev[rp + x]); }
+    sads[(dy + R) * W2 + dx + R] = s; if (s < best) { best = s; bx = dx; by = dy; }
+  }
+  const at = (x, y) => sads[(y + R) * W2 + x + R];
+  let sx = bx, sy = by;
+  if (bx > -R && bx < R) { const l = at(bx - 1, by), r = at(bx + 1, by), den = l - 2 * best + r; if (den > 0) sx += .5 * (l - r) / den; }
+  if (by > -R && by < R) { const u = at(bx, by - 1), w = at(bx, by + 1), den = u - 2 * best + w; if (den > 0) sy += .5 * (u - w) / den; }
+  if (Math.abs(sx) < .12) sx = 0; if (Math.abs(sy) < .12) sy = 0;
+  const c = crop(eyes[0].w);
+  out.yaw = sx * (c.vw / 80) * c.k / F; out.pitch = -sy * (c.vh / 60) * c.k / F; out.ok = true;
+  return out;
+}
+function trackHead(now) {
+  let dG = 0;
+  if (gyroYaw != null) { if (prevGY != null) dG = wrap(gyroYaw - prevGY); prevGY = gyroYaw; }
+  if (!camOn) { if (gyro) cam.tyaw = wrap(cam.tyaw + dG); return; }
+  const fl = flowStep(now);
+  if (fl.ok) flowAbs += Math.abs(fl.yaw);
+  gyroAbs += Math.abs(dG);
+  if (now - srcT > 2500) {
+    if (!gyro) yawSrc = 'flow';
+    else if (flowAbs > .45 && gyroAbs < flowAbs * .25) yawSrc = 'flow';
+    else if (gyroAbs > .3 && gyroAbs > flowAbs * .5) yawSrc = 'gyro';
+    flowAbs = gyroAbs = 0; srcT = now;
+  }
+  cam.tyaw = wrap(cam.tyaw + (yawSrc === 'gyro' ? dG : fl.yaw));
+  if (!hasTilt && fl.ok) cam.tpitch = clamp(cam.tpitch + fl.pitch, -1.2, 1.2);
+}
+
+/* ---------- TV no mundo ---------- */
+const tv = { yaw: 0, pitch: 0, dist: 2.2, w: 1.6, mode: 'place' };
+const tvH = () => tv.w * 9 / 16;
+// projeta um ponto da TV (em metros, relativo ao centro dela) para a tela de um olho
+function tvFrame(eye) {
+  const d = wrap(tv.yaw - cam.yaw), e = tv.pitch - cam.pitch;
+  if (Math.abs(d) > 1.3 || Math.abs(e) > 1.3) return null;
+  const ppm = F / tv.dist, disp = (F * .032 / tv.dist) * (mono ? 0 : (eye === 0 ? 1 : -1));
+  // centro, girado pela inclinação lateral da cabeça
+  const rx = F * Math.tan(d), ry = -F * Math.tan(e), cr = Math.cos(-cam.roll), sr = Math.sin(-cam.roll);
+  const cx = eyes[eye].w / 2 + rx * cr - ry * sr + disp, cy = H / 2 + rx * sr + ry * cr;
+  return { cx, cy, ppm, rot: -cam.roll, map: (lx, ly) => ({ x: cx + (lx * cr - ly * sr) * ppm, y: cy + (lx * sr + ly * cr) * ppm }),
+    unmap: (x, y) => { const dx = (x - cx) / ppm, dy = (y - cy) / ppm; return { x: dx * cr + dy * sr, y: -dx * sr + dy * cr }; } };
+}
+
+/* botões abaixo da TV e lista de vídeos ao lado (em metros) */
+const BTN = [
+  ['play', 'Play / Pausa'], ['back', '− 10 s'], ['fwd', '+ 10 s'], ['next', 'Próximo'],
+  ['vdn', 'Volume −'], ['vup', 'Volume +'], ['size', 'Tamanho'], ['move', 'Mover TV'],
+];
+function buttons() {
+  const w = tv.w, h = tvH(), bw = (w - .06 * 3) / 4, bh = .13, y0 = h / 2 + .1;
+  return BTN.map(([id, label], i) => ({ id, label, x: -w / 2 + (i % 4) * (bw + .06), y: y0 + Math.floor(i / 4) * (bh + .05), w: bw, h: bh }));
+}
+const LIST = { w: .75, row: .17 };
+let listScroll = 0;
+function listRect() { const h = tvH(); return { x: tv.w / 2 + .12, y: -h / 2, w: LIST.w, h: h + .36 }; }
+
+/* ---------- YouTube ---------- */
+const DEFAULT_IDS = ['jNQXAC9IVRw', 'dQw4w9WgXcQ', '9bZkp7q19f0'];
+let videos = [], cur = 0, players = [null, null], ytReady = false, volume = 70;
+const titles = {};
+try { Object.assign(titles, JSON.parse(localStorage.getItem('vr-titles') || '{}')); } catch (e) {}
+function parseIds(txt) {
+  const out = [];
+  for (const line of txt.split(/\s+/)) {
+    const m = line.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/) || line.match(/^([\w-]{11})$/);
+    if (m && !out.includes(m[1])) out.push(m[1]);
+  }
+  return out;
+}
+function loadYT() {
+  window.onYouTubeIframeAPIReady = () => {
+    const mk = (id, mute) => new YT.Player(id, {
+      width: 640, height: 360, videoId: videos[cur],
+      playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, fs: 0, iv_load_policy: 3, disablekb: 1 },
+      events: {
+        onReady: ev => { if (mute) ev.target.mute(); else ev.target.setVolume(volume); ev.target.playVideo(); ytReady = true; for (const m of document.querySelectorAll('.tv .msg')) m.style.display = 'none'; },
+        onStateChange: ev => { if (!mute) { try { const t = ev.target.getVideoData().title; if (t) { titles[videos[cur]] = t; localStorage.setItem('vr-titles', JSON.stringify(titles)); } } catch (e) {} } },
+      },
+    });
+    players[0] = mk('ytL', false);
+    if (!mono) players[1] = mk('ytR', true);    // o olho direito fica mudo, só imagem
+  };
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => { for (const m of document.querySelectorAll('.tv .msg')) m.textContent = 'Não consegui carregar o YouTube'; };
+  document.head.appendChild(s);
+}
+const each = fn => players.forEach(p => { try { p && fn(p); } catch (e) {} });
+function playIndex(i) { cur = (i + videos.length) % videos.length; each(p => p.loadVideoById(videos[cur])); toast('Tocando: ' + (titles[videos[cur]] || 'vídeo ' + (cur + 1))); }
+function action(id) {
+  const p = players[0];
+  if (id === 'move') { tv.mode = 'place'; toast('Olhe para a parede e faça pinça para prender a TV'); return; }
+  if (id === 'size') { tv.w = tv.w >= 2.6 ? 1.2 : +(tv.w + .35).toFixed(2); return; }
+  if (!p || !ytReady) { toast('O YouTube ainda está carregando'); return; }
+  if (id === 'play') { const st = p.getPlayerState(); each(q => st === 1 ? q.pauseVideo() : q.playVideo()); }
+  if (id === 'back' || id === 'fwd') { const t = p.getCurrentTime() + (id === 'fwd' ? 10 : -10); each(q => q.seekTo(Math.max(0, t), true)); }
+  if (id === 'next') playIndex(cur + 1);
+  if (id === 'vdn' || id === 'vup') { volume = clamp(volume + (id === 'vup' ? 15 : -15), 0, 100); p.setVolume(volume); toast('Volume ' + volume); }
+}
+setInterval(() => {   // mantém os dois olhos no mesmo ponto do vídeo
+  if (!ytReady || !players[1]) return;
+  try {
+    const a = players[0], b = players[1];
+    if (Math.abs(a.getCurrentTime() - b.getCurrentTime()) > .3) b.seekTo(a.getCurrentTime(), true);
+    const sa = a.getPlayerState(), sb = b.getPlayerState();
+    if (sa === 1 && sb !== 1) b.playVideo(); if (sa === 2 && sb === 1) b.pauseVideo();
+  } catch (e) {}
+}, 1500);
+
+/* ---------- mão: cursor no dedo e pinça para clicar (MediaPipe Hands) ---------- */
+let hands = null, handLast = 0;
+const hand = { seen: 0, x: 0, y: 0, pinch: false, size: 1 };
+async function loadHands() {
+  try {
+    const b = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const v = await import(b + '/vision_bundle.mjs');
+    const fs = await v.FilesetResolver.forVisionTasks(b + '/wasm');
+    const o = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 1 });
+    try { hands = await v.HandLandmarker.createFromOptions(fs, o('GPU')); } catch (e) { hands = await v.HandLandmarker.createFromOptions(fs, o('CPU')); }
+  } catch (e) { hands = null; }
+}
+function updateHand(now) {
+  if (!hands || !camOn || video.readyState < 2 || now - handLast < 50) return;
+  handLast = now;
+  let r; try { r = hands.detectForVideo(video, now); } catch (e) { return; }
+  const L = r && r.landmarks && r.landmarks[0];
+  if (!L) { if (hand.pinch && now - hand.seen > 300) pinchEnd(); return; }
+  const c = crop(eyes[0].w);
+  const P = i => ({ x: (L[i].x * c.vw - c.sx) * c.k, y: (L[i].y * c.vh - c.sy) * c.k });
+  const t = P(4), ix = P(8), w = P(0), m = P(9);
+  hand.size = Math.hypot(w.x - m.x, w.y - m.y) || 1;
+  const nx = (t.x + ix.x) / 2, ny = (t.y + ix.y) / 2;
+  if (now - hand.seen > 300) { hand.x = nx; hand.y = ny; } else { hand.x += (nx - hand.x) * .5; hand.y += (ny - hand.y) * .5; }
+  hand.seen = now;
+  const ratio = Math.hypot(t.x - ix.x, t.y - ix.y) / hand.size;
+  if (!hand.pinch && ratio < .28) pinchStart(hand.x, hand.y);
+  else if (hand.pinch && ratio > .45) pinchEnd();
+  else if (hand.pinch) pinchMove(hand.x, hand.y);
+}
+
+/* ---------- cliques: pinça, toque na tela ou mira parada ---------- */
+let press = null;
+function hitAt(x, y) {
+  const fr = tvFrame(0); if (!fr) return null;
+  const p = fr.unmap(x, y);
+  for (const b of buttons()) if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return { kind: 'btn', id: b.id };
+  const lr = listRect();
+  if (p.x >= lr.x && p.x <= lr.x + lr.w && p.y >= lr.y && p.y <= lr.y + lr.h) {
+    const i = Math.floor((p.y - lr.y - .1 + listScroll) / LIST.row);
+    return { kind: 'list', i, p };
+  }
+  if (Math.abs(p.x) < tv.w / 2 && Math.abs(p.y) < tvH() / 2) return { kind: 'tv' };
+  return null;
+}
+function pinchStart(x, y) {
+  hand.pinch = true;
+  if (tv.mode === 'place') { tv.mode = 'fixed'; toast('TV presa na parede'); beep(); press = null; return; }
+  press = { x, y, hit: hitAt(x, y), scroll: listScroll, moved: 0 };
+}
+function pinchMove(x, y) {
+  if (!press) return;
+  press.moved = Math.max(press.moved, Math.hypot(x - press.x, y - press.y));
+  if (press.hit && press.hit.kind === 'list') { const fr = tvFrame(0); if (fr) listScroll = clamp(press.scroll - (y - press.y) / fr.ppm, 0, Math.max(0, videos.length * LIST.row - (listRect().h - .1))); }
+}
+function pinchEnd() {
+  hand.pinch = false;
+  if (!press) return;
+  const h = press.hit, moved = press.moved; press = null;
+  if (!h || moved > 25) return;
+  click(h);
+}
+function click(h) {
+  beep();
+  if (h.kind === 'btn') action(h.id);
+  else if (h.kind === 'list' && h.i >= 0 && h.i < videos.length) playIndex(h.i);
+  else if (h.kind === 'tv') action('play');
+}
+// toque na tela (quando não está no VR Box)
+let touch = null;
+over.style.pointerEvents = 'auto';
+over.addEventListener('pointerdown', e => {
+  if (!running) return;
+  unlockAudio();
+  const ex = mono ? e.clientX : e.clientX % eyes[0].w;
+  touch = { x: e.clientX, y: e.clientY, ex, sy: e.clientY, moved: false };
+  if (!camOn && !gyro) touch.drag = true;
+  pinchStart(ex, e.clientY);
+});
+over.addEventListener('pointermove', e => {
+  if (!touch) return;
+  const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+  if (press && press.hit && press.hit.kind === 'list') { pinchMove(touch.ex + dx, e.clientY); return; }
+  if (touch.drag && Math.hypot(e.clientX - touch.x, e.clientY - touch.sy) > 8) {   // arrastar para olhar no teste sem sensores
+    if (press) press.moved = 99;
+    cam.tyaw = wrap(cam.tyaw - (e.clientX - (touch.lx ?? touch.x)) / F);
+    cam.tpitch = clamp(cam.tpitch + (e.clientY - (touch.ly ?? touch.sy)) / F, -1.2, 1.2);
+    touch.lx = e.clientX; touch.ly = e.clientY;
+  }
+});
+over.addEventListener('pointerup', () => { touch = null; pinchEnd(); });
+// mira parada em cima de um botão por 1,5 s
+let dwell = { key: '', t: 0 };
+function updateDwell(now, x, y) {
+  if (tv.mode === 'place' || hand.pinch) { dwell = { key: '', t: now }; return 0; }
+  const h = hitAt(x, y), key = h ? (h.kind === 'btn' ? 'b' + h.id : h.kind === 'list' ? 'l' + h.i : '') : '';
+  if (key !== dwell.key) dwell = { key, t: now };
+  if (!key) return 0;
+  const p = (now - dwell.t) / 1500;
+  if (p >= 1) { click(h); dwell.t = now + 900; return 0; }
+  return clamp(p, 0, 1);
+}
+
+/* ---------- som e aviso ---------- */
+let ac = null;
+function unlockAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }
+function beep() {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.frequency.value = 880; g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .12);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + .13);
+}
+let toastMsg = '', toastT = 0;
+function toast(m) { toastMsg = m; toastT = performance.now() + 2600; }
+
+/* ---------- desenho ---------- */
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function quad(c, fr, x, y, w, h) { const a = fr.map(x, y), b = fr.map(x + w, y), d = fr.map(x + w, y + h), e = fr.map(x, y + h); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y); c.closePath(); }
+function drawPanel(c, fr, eye, cursor, now) {
+  // botões
+  const hover = cursor ? hitAt(cursor.x, cursor.y) : null;
+  for (const b of buttons()) {
+    const on = hover && hover.kind === 'btn' && hover.id === b.id;
+    quad(c, fr, b.x, b.y, b.w, b.h);
+    c.fillStyle = on ? 'rgba(62,230,255,.9)' : 'rgba(8,20,26,.82)'; c.fill();
+    c.strokeStyle = 'rgba(62,230,255,.7)'; c.lineWidth = 2; c.stroke();
+    const m = fr.map(b.x + b.w / 2, b.y + b.h / 2);
+    c.save(); c.translate(m.x, m.y); c.rotate(fr.rot);
+    c.fillStyle = on ? '#002' : '#fff'; c.font = `700 ${Math.max(9, fr.ppm * .055)}px Rubik,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(b.label, 0, 0); c.restore();
+  }
+  // lista de vídeos
+  const lr = listRect();
+  quad(c, fr, lr.x, lr.y, lr.w, lr.h); c.fillStyle = 'rgba(8,20,26,.82)'; c.fill(); c.strokeStyle = 'rgba(62,230,255,.5)'; c.lineWidth = 2; c.stroke();
+  c.save();
+  quad(c, fr, lr.x, lr.y + .1, lr.w, lr.h - .1); c.clip();
+  const fs = Math.max(8, fr.ppm * .05);
+  videos.forEach((id, i) => {
+    const y = lr.y + .1 + i * LIST.row - listScroll;
+    if (y + LIST.row < lr.y + .1 || y > lr.y + lr.h) return;
+    const on = hover && hover.kind === 'list' && hover.i === i;
+    quad(c, fr, lr.x + .03, y + .015, lr.w - .06, LIST.row - .03);
+    c.fillStyle = i === cur ? 'rgba(62,230,255,.35)' : on ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.06)'; c.fill();
+    const m = fr.map(lr.x + .06, y + LIST.row / 2);
+    c.save(); c.translate(m.x, m.y); c.rotate(fr.rot);
+    c.fillStyle = '#fff'; c.font = `600 ${fs}px Rubik,sans-serif`; c.textBaseline = 'middle';
+    let t = (i + 1) + '. ' + (titles[id] || 'Vídeo ' + (i + 1));
+    const maxW = (lr.w - .1) * fr.ppm; while (c.measureText(t).width > maxW && t.length > 4) t = t.slice(0, -2);
+    c.fillText(t, 0, 0); c.restore();
+  });
+  c.restore();
+  const hm = fr.map(lr.x + .05, lr.y + .05);
+  c.save(); c.translate(hm.x, hm.y); c.rotate(fr.rot); c.fillStyle = '#3ee6ff'; c.font = `800 ${fs}px Rubik,sans-serif`; c.textBaseline = 'middle';
+  c.fillText('Seus vídeos', 0, 0); c.restore();
+}
+function drawCursor(c, x, y, prog, isHand) {
+  c.lineWidth = 3;
+  c.strokeStyle = '#000'; c.beginPath(); c.arc(x, y, 11, 0, TAU); c.stroke();
+  c.strokeStyle = hand.pinch ? '#ffd23f' : '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 11, 0, TAU); c.stroke();
+  c.fillStyle = isHand ? '#3ee6ff' : '#fff'; c.beginPath(); c.arc(x, y, 3.5, 0, TAU); c.fill();
+  if (prog > 0) { c.strokeStyle = '#3ee6ff'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + prog * TAU); c.stroke(); }
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (running) {
+    trackHead(now);
+    const k = .45;
+    cam.yaw = wrap(cam.yaw + wrap(cam.tyaw - cam.yaw) * k);
+    cam.pitch += (cam.tpitch - cam.pitch) * k;
+    cam.roll += wrap(cam.troll - cam.roll) * k;
+    updateHand(now);
+    if (tv.mode === 'place') {   // a TV segue o olhar até você prender
+      tv.yaw = wrap(tv.yaw + wrap(cam.yaw - tv.yaw) * Math.min(1, dt * 6));
+      tv.pitch += (cam.pitch - tv.pitch) * Math.min(1, dt * 6);
+    }
+  }
+  // câmera em cada olho
+  bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bctx.fillStyle = '#000'; bctx.fillRect(0, 0, W, H);
+  for (const eye of eyes) {
+    bctx.save(); bctx.beginPath(); bctx.rect(eye.x, 0, eye.w, H); bctx.clip();
+    if (camOn && video.readyState >= 2) { const c = crop(eye.w); bctx.drawImage(video, c.sx, c.sy, c.sw, c.sh, eye.x, 0, eye.w, H); }
+    else {   // quarto de teste
+      const hy = H / 2 + F * Math.tan(cam.pitch);
+      const g = bctx.createLinearGradient(0, hy - H, 0, hy + H); g.addColorStop(0, '#2b3440'); g.addColorStop(.5, '#4a4f55'); g.addColorStop(.5, '#5b4636'); g.addColorStop(1, '#2e2219');
+      bctx.fillStyle = g; bctx.fillRect(eye.x, 0, eye.w, H);
+      bctx.strokeStyle = 'rgba(255,255,255,.08)';
+      for (let k = 0; k < 36; k++) { const d = wrap(k * 10 * D2R - cam.yaw); if (Math.abs(d) > 1.3) continue; const x = eye.x + eye.w / 2 + F * Math.tan(d); bctx.beginPath(); bctx.moveTo(x, 0); bctx.lineTo(x, H); bctx.stroke(); }
+    }
+    bctx.restore();
+  }
+  // TV (YouTube) em cada olho
+  ['tvL', 'tvR'].forEach((id, i) => {
+    const el = $(id);
+    if (i >= eyes.length) return;
+    const fr = running ? tvFrame(i) : null;
+    const vis = fr && fr.cx > -eyes[i].w * .6 && fr.cx < eyes[i].w * 1.6 && fr.cy > -H * .6 && fr.cy < H * 1.6;
+    el.style.visibility = vis ? 'visible' : 'hidden';
+    if (vis) el.style.transform = `translate(${fr.cx - 320}px,${fr.cy - 180}px) rotate(${fr.rot}rad) scale(${fr.ppm * tv.w / 660})`;
+    el.style.outline = tv.mode === 'place' ? '6px dashed #3ee6ff' : 'none';
+  });
+  // painel, cursor e avisos por cima
+  octx.setTransform(DPR, 0, 0, DPR, 0, 0); octx.clearRect(0, 0, W, H);
+  if (running) {
+    const handOn = now - hand.seen < 300;
+    const cursor = handOn ? { x: hand.x, y: hand.y } : { x: eyes[0].w / 2, y: H / 2 };
+    const prog = updateDwell(now, cursor.x, cursor.y);
+    eyes.forEach((eye, i) => {
+      octx.save(); octx.beginPath(); octx.rect(eye.x, 0, eye.w, H); octx.clip(); octx.translate(eye.x, 0);
+      const fr = tvFrame(i);
+      if (fr && tv.mode === 'fixed') drawPanel(octx, fr, i, cursor, now);
+      if (tv.mode === 'place') {
+        octx.font = '800 15px Rubik,sans-serif'; octx.textAlign = 'center'; octx.lineWidth = 4; octx.strokeStyle = '#000'; octx.fillStyle = '#3ee6ff';
+        const t = 'Olhe para a parede e faça pinça para prender a TV';
+        octx.strokeText(t, eye.w / 2, H - 28); octx.fillText(t, eye.w / 2, H - 28);
+      }
+      if (fr === null && tv.mode === 'fixed') {   // seta para a TV quando ela sai da vista
+        const d = wrap(tv.yaw - cam.yaw), side = d > 0 ? 1 : -1, x = side > 0 ? eye.w - 22 : 22;
+        octx.fillStyle = 'rgba(62,230,255,.9)'; octx.beginPath(); octx.moveTo(x + side * 10, H / 2); octx.lineTo(x - side * 8, H / 2 - 13); octx.lineTo(x - side * 8, H / 2 + 13); octx.closePath(); octx.fill();
+      }
+      if (now < toastT) {
+        octx.font = '700 14px Rubik,sans-serif'; octx.textAlign = 'center';
+        const tw = octx.measureText(toastMsg).width + 24;
+        octx.fillStyle = 'rgba(0,0,0,.7)'; roundRect(octx, eye.w / 2 - tw / 2, 18, tw, 30, 15); octx.fill();
+        octx.fillStyle = '#fff'; octx.fillText(toastMsg, eye.w / 2, 38);
+      }
+      const disp = mono ? 0 : (F * .032 / tv.dist) * (i === 0 ? 1 : -1);
+      drawCursor(octx, cursor.x + disp, cursor.y, prog, handOn);
+      octx.restore();
+    });
+    if (!mono) { octx.fillStyle = '#000'; octx.fillRect(W / 2 - 1, 0, 2, H); }
+  }
+  requestAnimationFrame(frame);
+}
+
+async function begin(asMono) {
+  unlockAudio();
+  mono = asMono; tv.dist = asMono ? 3.4 : 2.2;
+  const ids = parseIds($('links').value);
+  try { if (ids.length) localStorage.setItem('vr-links', $('links').value); } catch (e) {}
+  videos = ids.length ? ids : DEFAULT_IDS.slice();
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+  if (!asMono) {
+    try { await document.documentElement.requestFullscreen(); } catch (e) {}
+    try { await screen.orientation.lock('landscape'); } catch (e) {}
+  }
+  $('start').style.display = 'none';
+  layout();
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = st; await video.play().catch(() => {});
+    camOn = true; srcT = performance.now(); yawSrc = gyro ? 'gyro' : 'flow';
+    loadHands();
+  } catch (e) { camOn = false; toast(gyro ? 'Sem câmera: quarto de teste' : 'Sem câmera: arraste para olhar'); }
+  running = true;
+  loadYT();
+  toast(asMono ? 'Toque para prender a TV' : 'Faça pinça para prender a TV');
+}
+try { $('links').value = localStorage.getItem('vr-links') || ''; } catch (e) {}
+$('go').addEventListener('click', () => begin(false));
+$('mono').addEventListener('click', () => begin(true));
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
