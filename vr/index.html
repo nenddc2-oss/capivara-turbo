@@ -41,7 +41,7 @@ details summary{cursor:pointer;font-weight:600}
 <div class="eye" id="eyeL"><div class="tv" id="tvL"><div class="yt" id="ytL"></div></div></div>
 <div class="eye" id="eyeR"><div class="tv" id="tvR"><div class="yt" id="ytR"></div></div></div>
 <canvas id="over"></canvas>
-<input id="q" type="search" enterkeyhint="search" autocomplete="off" style="position:fixed;left:50%;top:8px;transform:translateX(-50%);width:60%;max-width:420px;z-index:6;font-size:16px;padding:8px 12px;border-radius:20px;border:2px solid #3ee6ff;background:#111;color:#fff;opacity:0;pointer-events:none">
+<div id="qbox" style="position:fixed;left:0;right:0;top:0;z-index:8;display:none;gap:8px;align-items:center;justify-content:center;padding:10px;background:rgba(0,0,0,.85)"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Pesquisar no YouTube" style="flex:1;max-width:440px;font-size:16px;min-height:44px;padding:8px 14px;border-radius:22px;border:2px solid #3ee6ff;background:#111;color:#fff;user-select:text;-webkit-user-select:text"><button id="qgo" style="min-height:44px;padding:0 16px;border-radius:22px;border:0;background:#ff0033;color:#fff;font-weight:800">Buscar</button><button id="qx" style="min-height:44px;padding:0 14px;border-radius:22px;border:2px solid #fff5;background:transparent;color:#fff;font-weight:600">Cancelar</button></div>
 
 <div id="start">
   <h1>Quarto VR</h1>
@@ -137,7 +137,7 @@ function flowStep(now) {
   let sx = bx, sy = by;
   if (bx > -R && bx < R) { const l = at(bx - 1, by), r = at(bx + 1, by), den = l - 2 * best + r; if (den > 0) sx += .5 * (l - r) / den; }
   if (by > -R && by < R) { const u = at(bx, by - 1), w = at(bx, by + 1), den = u - 2 * best + w; if (den > 0) sy += .5 * (u - w) / den; }
-  if (Math.abs(sx) < .12) sx = 0; if (Math.abs(sy) < .12) sy = 0;
+  if (Math.abs(sx) < .25) sx = 0; if (Math.abs(sy) < .25) sy = 0;
   const c = crop(eyes[0].w);
   out.yaw = sx * (c.vw / 80) * c.k / F; out.pitch = -sy * (c.vh / 60) * c.k / F; out.ok = true;
   return out;
@@ -163,6 +163,19 @@ function trackHead(now) {
 const HN = .62;                        // altura da tela / largura
 const tv = { yaw: 0, pitch: 0, dist: .65, w: .6 };
 const app = { phase: 'scan', prog: 0, need: 20 };
+/* tela curvada: cada coluna da tela fica num cilindro em volta de você */
+const ARC = .55;
+function curveAt(u) {
+  const R = 1 / ARC, th = u / R, x = R * Math.sin(th), z = R * (1 - Math.cos(th)), D = tv.dist / tv.w;
+  const f = D / Math.max(.2, D - z);
+  return { x: x * f, f };
+}
+function uncurve(X, Y) {
+  let lo = -.9, hi = .9;
+  for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (curveAt(m).x < X) lo = m; else hi = m; }
+  const u = (lo + hi) / 2;
+  return { x: u, y: Y / curveAt(u).f };
+}
 function tvFrame(eye) {
   const d = wrap(tv.yaw - cam.yaw), e = tv.pitch - cam.pitch;
   if (Math.abs(d) > 1.3 || Math.abs(e) > 1.3) return null;
@@ -170,7 +183,7 @@ function tvFrame(eye) {
   const s = ppm * tv.w, cx = eyes[eye].w / 2 + rx * cr - ry * sr, cy = H / 2 + rx * sr + ry * cr - s * .07;   // sobe um pouco para a barra caber
   // coordenadas da tela: x de -0,5 a 0,5 (largura = 1)
   return { cx, cy, s, rot: -cam.roll,
-    unmap: (x, y) => { const dx = (x - cx) / s, dy = (y - cy) / s; return { x: dx * cr + dy * sr, y: -dx * sr + dy * cr }; } };
+    unmap: (x, y) => { const dx = (x - cx) / s, dy = (y - cy) / s; return uncurve(dx * cr + dy * sr, -dx * sr + dy * cr); } };
 }
 
 /* ---------- YouTube: tela inicial, pesquisa e player ---------- */
@@ -525,8 +538,10 @@ function relocate(now) {
   if (best > .6) {
     const c = crop(eyes[0].w), ox = (bx - 16) * c.vw / 64 * c.k, oy = (by - 12) * c.vh / 48 * c.k;
     const wantYaw = wrap(tv.yaw - Math.atan(ox / F)), wantPitch = tv.pitch + Math.atan(oy / F);
-    const k = best > .75 ? .7 : .35;
-    const dyaw = wrap(wantYaw - cam.yaw) * k, dp = (wantPitch - cam.pitch) * k;
+    const eY = wrap(wantYaw - cam.yaw), eP = wantPitch - cam.pitch, err = Math.hypot(eY, eP);
+    if (err > .35 && best < .8) { reloc.seen = now; return; }        // pulo grande com reconhecimento fraco: ignora
+    const k = err < .02 ? 0 : best > .75 ? .3 : .15;                  // diferença mínima: deixa quieto
+    const cap = .05, dyaw = clamp(eY * k, -cap, cap), dp = clamp(eP * k, -cap, cap);
     cam.yaw = wrap(cam.yaw + dyaw); cam.tyaw = wrap(cam.tyaw + dyaw); cam.pitch += dp; cam.tpitch += dp;
     if (!hasTilt) {} 
     reloc.seen = now; reloc.lost = false;
@@ -543,16 +558,19 @@ let fromTouch = false;
 const qEl = $('q');
 function openKeyboard() {
   yt.view = 'home';
-  qEl.value = yt.query; qEl.style.opacity = '1'; qEl.style.pointerEvents = 'auto';
+  qEl.value = yt.query; $('qbox').style.display = 'flex';
   qEl.focus();
 }
+function closeKeyboard(search) {
+  $('qbox').style.display = 'none'; qEl.blur();
+  if (search) { yt.query = qEl.value.trim().slice(0, 60); loadHome(yt.query); }
+}
 qEl.addEventListener('input', () => { yt.query = qEl.value.slice(0, 60); });
-qEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); qEl.blur(); } });
-qEl.addEventListener('blur', () => {
-  qEl.style.opacity = '0'; qEl.style.pointerEvents = 'none';
-  yt.query = qEl.value.trim().slice(0, 60);
-  loadHome(yt.query);
-});
+qEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); closeKeyboard(true); } });
+$('qgo').addEventListener('click', () => closeKeyboard(true));
+$('qx').addEventListener('click', () => closeKeyboard(false));
+// o toque no fundo não tira o foco do campo
+over.addEventListener('mousedown', e => { if ($('qbox').style.display === 'flex') e.preventDefault(); });
 /* toque na tela do celular (quando não está no VR Box) */
 let touch = null;
 over.addEventListener('pointerdown', e => {
@@ -612,7 +630,7 @@ function txt(c, s, t, x, y, size, color, weight = 600, align = 'left', maxW = 0)
 }
 function drawScreen(c, fr, cursorP, now) {
   const s = fr.s;
-  c.save(); c.translate(fr.cx, fr.cy); c.rotate(fr.rot); c.scale(s, s);
+  c.save(); c.translate(fr.ox, fr.oy); c.scale(s, s);
   // corpo da tela
   c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, -.52, TOP - .02, 1.04, HN + .04, .03); c.fill();
   c.fillStyle = yt.view === 'player' ? '#000' : '#0f0f0f'; rr(c, -.5, TOP, 1, HN, .02); c.fill();
@@ -676,6 +694,26 @@ function drawScreen(c, fr, cursorP, now) {
   drawDock(c, s, cursorP);
   c.restore();
 }
+
+/* desenha a tela reta numa folha à parte e cola ela curvada, em fatias */
+const sc = document.createElement('canvas'), sctx = sc.getContext('2d');
+const XL = -.6, XR = .6, YT = TOP - .08, YB = BOT + .19;
+function drawCurved(c, fr, cursorP, now, eye) {
+  const s = fr.s, SW = Math.ceil((XR - XL) * s), SH = Math.ceil((YB - YT) * s);
+  if (eye === 0 || sc.width !== Math.ceil(SW * DPR)) {
+    if (sc.width !== Math.ceil(SW * DPR) || sc.height !== Math.ceil(SH * DPR)) { sc.width = Math.ceil(SW * DPR); sc.height = Math.ceil(SH * DPR); }
+    sctx.setTransform(DPR, 0, 0, DPR, 0, 0); sctx.clearRect(0, 0, SW, SH);
+    drawScreen(sctx, { s, ox: -XL * s, oy: -YT * s }, cursorP, now);
+  }
+  c.save(); c.translate(fr.cx, fr.cy); c.rotate(fr.rot);
+  const N = 36;
+  for (let j = 0; j < N; j++) {
+    const u0 = XL + (XR - XL) * j / N, u1 = XL + (XR - XL) * (j + 1) / N, a = curveAt(u0), b = curveAt(u1), f = (a.f + b.f) / 2;
+    const sx = (u0 - XL) * s * DPR, sw = (u1 - u0) * s * DPR;
+    c.drawImage(sc, sx, 0, sw + .5, sc.height, a.x * s, YT * s * f, (b.x - a.x) * s + .6, (YB - YT) * s * f);
+  }
+  c.restore();
+}
 function drawCursor(c, x, y, prog, isHand, flash) {
   c.lineWidth = 3; c.strokeStyle = '#000'; c.beginPath(); c.arc(x, y, 11, 0, TAU); c.stroke();
   c.strokeStyle = fing.pinch ? '#3ee6ff' : '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, fing.pinch ? 7 : 11, 0, TAU); c.stroke();
@@ -688,9 +726,12 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (running) {
     trackHead(now);
-    cam.yaw = wrap(cam.yaw + wrap(cam.tyaw - cam.yaw) * .45);
-    cam.pitch += (cam.tpitch - cam.pitch) * .45;
-    cam.roll += wrap(cam.troll - cam.roll) * .45;
+    // estabilizador: tremidinha pequena é quase ignorada, virada de verdade é seguida na hora
+    const dY = wrap(cam.tyaw - cam.yaw), dP = cam.tpitch - cam.pitch, big = Math.abs(dY) + Math.abs(dP);
+    const a = big > .06 ? .6 : big > .015 ? .25 : .07;
+    cam.yaw = wrap(cam.yaw + dY * a); cam.pitch += dP * a;
+    const dR = wrap(cam.troll - cam.roll);
+    cam.roll += Math.abs(dR) > .06 ? dR * .2 : dR * .03;
     updateHand(now);
     relocate(now);
     if (app.phase === 'scan') {
@@ -727,7 +768,7 @@ function frame(now) {
     const fr = running && app.phase === 'use' && yt.view === 'player' ? tvFrame(i) : null;
     const vis = fr && !reloc.lost && fr.cx > -eyes[i].w * .6 && fr.cx < eyes[i].w * 1.6 && fr.cy > -H * .6 && fr.cy < H * 1.6;
     el.style.visibility = vis ? 'visible' : 'hidden';
-    if (vis) el.style.transform = `translate(${fr.cx - 320}px,${fr.cy - 198.5}px) rotate(${fr.rot}rad) scale(${fr.s / 640})`;
+    if (vis) el.style.transform = `translate(${fr.cx - 320}px,${fr.cy - 198.5}px) rotate(${fr.rot}rad) scale(${fr.s * 1.05 / 640})`;
   });
   // tela, cursor e avisos
   octx.setTransform(DPR, 0, 0, DPR, 0, 0); octx.clearRect(0, 0, W, H);
@@ -756,7 +797,7 @@ function frame(now) {
         if (reloc.lost) {
           octx.font = '700 14px Rubik,sans-serif'; octx.textAlign = 'center'; octx.lineWidth = 4; octx.strokeStyle = '#000'; octx.fillStyle = '#3ee6ff';
           const t = 'A tela ficou lá na parede. Volte e olhe para ela.'; octx.strokeText(t, cx, H - 28); octx.fillText(t, cx, H - 28);
-        } else if (fr) drawScreen(octx, fr, cursorP, now);
+        } else if (fr) drawCurved(octx, fr, cursorP, now, i);
         else { const d = wrap(tv.yaw - cam.yaw), e = tv.pitch - cam.pitch, a = Math.atan2(-e, d);
           const ax = cx + Math.cos(a) * (eye.w / 2 - 26), ay = H / 2 + Math.sin(a) * (H / 2 - 26);
           octx.save(); octx.translate(ax, ay); octx.rotate(a); octx.fillStyle = 'rgba(62,230,255,.9)'; octx.beginPath(); octx.moveTo(14, 0); octx.lineTo(-10, -13); octx.lineTo(-10, 13); octx.closePath(); octx.fill(); octx.restore(); }
@@ -817,7 +858,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '9';
+const VERSION = '10';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
