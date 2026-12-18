@@ -84,6 +84,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
   <div id="chips">
     <div class="pill vis" id="status">DE PÉ · visível</div>
     <div class="pill" id="scan">Câmera…</div>
+    <div class="pill" id="handchip" style="display:none">Mão</div>
   </div>
   <div id="msg"></div>
   <div id="cross"><i></i></div>
@@ -110,7 +111,8 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
     <li><b>Aponte a câmera</b> pelo quarto: o jogo reconhece cama, sofá, cadeira, mesa, TV e mede a distância pelo chão.</li>
     <li>Os zumbis <b>saem de trás dos seus móveis</b> e andam pelo chão até você.</li>
     <li>Antes de jogar, <b>escaneie o quarto todo</b> girando em volta: o anel mostra quanto já foi coberto.</li>
-    <li><b>Mire mexendo o celular</b> e aperte o gatilho vermelho, ou toque na tela. Tiro na cabeça mata na hora.</li>
+    <li><b>Faça arminha com a mão</b> na frente da câmera: levante o polegar e <b>abaixe para atirar</b>. A pistola aparece na sua mão e a mira segue o seu dedo.</li>
+    <li>Ou mire mexendo o celular e aperte o gatilho vermelho. Tiro na cabeça mata na hora.</li>
     <li><b>Deite e se esconda</b> embaixo da cama ou da mesa com o celular: quando fica escuro, eles perdem você e não conseguem te atacar.</li>
     <li>Setas vermelhas na borda mostram zumbi fora da tela. Use fone para ouvir de que lado vêm.</li>
   </ul>
@@ -345,55 +347,204 @@ function drawFloorGrid(a) {
   }
 }
 
-/* ---------- arma em primeira pessoa ---------- */
-let swayX = 0, swayY = 0, pYaw = 0, pPitch = 0;
-function drawGun(t) {
+/* ---------- mão: arminha com os dedos (MediaPipe Hands) ---------- */
+let hands = null, handLast = 0;
+const hand = { seen: false, lastSeen: 0, poseT: 0, pts: null, armed: false, thMax: .5, th: 0, lastShot: 0,
+  gx: 0, gy: 0, ang: 0, k: 1, init: false };
+let aimX = 0, aimY = 0;
+async function loadHands() {
+  try {
+    const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const v = await import(base + '/vision_bundle.mjs');
+    const fs = await v.FilesetResolver.forVisionTasks(base + '/wasm');
+    const opts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d },
+      runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+    try { hands = await v.HandLandmarker.createFromOptions(fs, opts('GPU')); }
+    catch (e) { hands = await v.HandLandmarker.createFromOptions(fs, opts('CPU')); }
+  } catch (e) { hands = null; }
+  handChip();
+}
+function handChip() {
+  const el = $('handchip'); if (!el) return;
+  if (!camOn) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.className = 'pill' + (hand.armed ? ' hid' : '');
+  el.textContent = !hands ? 'Mão: carregando…'
+    : !hand.seen ? 'Mão: faça a arminha na câmera'
+    : hand.armed ? 'Arminha pronta · abaixe o polegar'
+    : 'Levante o polegar para engatilhar';
+}
+function updateHand(now) {
+  if (!hands || !camOn || video.readyState < 2 || now - handLast < 60) return;
+  handLast = now;
+  let res; try { res = hands.detectForVideo(video, now); } catch (e) { return; }
+  const lm = res && res.landmarks && res.landmarks[0];
+  if (!lm) {
+    if (hand.seen && now - hand.lastSeen > 450) { hand.seen = false; hand.armed = false; handChip(); }
+    return;
+  }
+  const vw = video.videoWidth, vh = video.videoHeight, { sc, ox, oy } = videoMap();
+  const P = lm.map(p => ({ x: ox + p.x * vw * sc, y: oy + p.y * vh * sc }));     // na tela
+  const Q = lm.map(p => [p.x * vw, p.y * vh, p.z * vw]);                         // 3D para o gesto
+  const d3 = (a, b) => Math.hypot(Q[a][0] - Q[b][0], Q[a][1] - Q[b][1], Q[a][2] - Q[b][2]);
+  const size = d3(0, 9) || 1;
+  const wasSeen = hand.seen;
+  hand.pts = P; hand.seen = true; hand.lastSeen = now;
+  // indicador esticado, os outros três dobrados
+  const idxExt = d3(0, 8) > d3(0, 6) * 1.12;
+  const curled = [[12, 10], [16, 14], [20, 18]].filter(([t, p]) => d3(0, t) < d3(0, p) * 1.12).length >= 2;
+  const pose = idxExt && curled;
+  if (pose) hand.poseT = now;
+  // polegar: distância da ponta até o meio do indicador (alto = levantado, baixo = abaixado)
+  const th = d3(4, 6) / size;
+  hand.th = th;
+  if (pose) hand.thMax = Math.max(hand.thMax * .995, th, .35);
+  const recentPose = now - hand.poseT < 400;
+  if (!hand.armed && pose && th > hand.thMax * .78) hand.armed = true;
+  else if (hand.armed && recentPose && th < hand.thMax * .5) {
+    hand.armed = false;
+    if (now - hand.lastShot > 180) { hand.lastShot = now; shoot(); }
+  }
+  if (!recentPose) hand.armed = false;
+  // posição da arma sobre a mão
+  const dx = P[8].x - P[5].x, dy = P[8].y - P[5].y, len = Math.hypot(dx, dy) || 1;
+  const sizePx = Math.hypot(P[0].x - P[9].x, P[0].y - P[9].y);
+  const tgt = { gx: P[5].x, gy: P[5].y, ang: Math.atan2(dx, -dy), k: clamp(Math.max(sizePx * 1.3, len * 1.1) / 166, .4, 3) };
+  if (!hand.init || !wasSeen) { Object.assign(hand, tgt); hand.init = true; }
+  else { hand.gx += (tgt.gx - hand.gx) * .5; hand.gy += (tgt.gy - hand.gy) * .5; hand.ang += wrap(tgt.ang - hand.ang) * .5; hand.k += (tgt.k - hand.k) * .3; }
+  handChip();
+}
+function handActive(now) { return hand.seen && now - hand.poseT < 400; }
+
+/* ---------- arma ---------- */
+let swayX = 0, swayY = 0, pYaw = 0, pPitch = 0, muzzle = { x: 0, y: 0 }, shells = [], smoke = [];
+function metal(x0, x1, dark) {
+  const g = ctx.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, dark ? '#0d0e11' : '#15171b'); g.addColorStop(.3, '#3f454f'); g.addColorStop(.45, '#5c636e');
+  g.addColorStop(.7, '#262a31'); g.addColorStop(1, '#0d0e11');
+  return g;
+}
+function drawPistol(withHand) {
+  // braço e luva tática (só quando a arma fica presa na parte de baixo da tela)
+  if (withHand) {
+    const sl = ctx.createLinearGradient(-30, 0, 90, 0);
+    sl.addColorStop(0, '#2b3324'); sl.addColorStop(.5, '#3d4733'); sl.addColorStop(1, '#232a1d');
+    ctx.fillStyle = sl;
+    ctx.beginPath(); ctx.moveTo(-18, 280); ctx.lineTo(96, 280); ctx.lineTo(50, 40); ctx.lineTo(-34, 40); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1a1f15'; ctx.fillRect(-36, 34, 88, 14);
+  }
+  // empunhadura com textura
+  ctx.fillStyle = '#18191c';
+  ctx.beginPath(); ctx.moveTo(-18, -44); ctx.lineTo(18, -44); ctx.lineTo(16, 34); ctx.lineTo(-16, 34); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.06)';
+  for (let y = -36; y < 30; y += 5) for (let x = -13 + (y % 10 ? 2 : 0); x < 14; x += 5) ctx.fillRect(x, y, 1.6, 1.6);
+  ctx.fillStyle = '#2a2c31'; ctx.fillRect(-18, 32, 36, 7);
+  // armação
+  ctx.fillStyle = '#202227';
+  ctx.beginPath(); ctx.moveTo(-27, -36); ctx.lineTo(27, -36); ctx.lineTo(25, -60); ctx.lineTo(-25, -60); ctx.closePath(); ctx.fill();
+  // ferrolho metálico
+  ctx.fillStyle = metal(-25, 25);
+  ctx.beginPath(); ctx.moveTo(-25, -46); ctx.lineTo(25, -46); ctx.lineTo(20, -200); ctx.quadraticCurveTo(0, -207, -20, -200); ctx.closePath(); ctx.fill();
+  // topo do ferrolho
+  const tg = ctx.createLinearGradient(0, -46, 0, -206);
+  tg.addColorStop(0, '#6b727e'); tg.addColorStop(1, '#3a3f47');
+  ctx.fillStyle = tg;
+  ctx.beginPath(); ctx.moveTo(-9, -48); ctx.lineTo(9, -48); ctx.lineTo(7, -202); ctx.lineTo(-7, -202); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, -50); ctx.lineTo(0, -200); ctx.stroke();
+  // ranhuras traseiras
+  ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 2.2;
+  for (let y = -64; y > -110; y -= 6) { ctx.beginPath(); ctx.moveTo(-24, y + 3); ctx.lineTo(-11, y); ctx.moveTo(11, y); ctx.lineTo(24, y + 3); ctx.stroke(); }
+  // janela de ejeção com cápsula dourada
+  ctx.fillStyle = '#0b0c0e'; ctx.fillRect(10, -150, 12, 30);
+  ctx.fillStyle = '#c9a03c'; ctx.fillRect(12, -146, 6, 22);
+  ctx.fillStyle = '#f1d27a'; ctx.fillRect(13, -146, 2, 22);
+  // brilho lateral
+  ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-22, -50); ctx.lineTo(-18, -196); ctx.stroke();
+  // mira traseira com pontos brancos
+  ctx.fillStyle = '#0e0f12'; ctx.fillRect(-20, -56, 40, 13);
+  ctx.fillStyle = '#26292e'; ctx.fillRect(-4, -56, 8, 13);
+  ctx.fillStyle = '#f4f1ea';
+  ctx.beginPath(); ctx.arc(-12, -50, 2.4, 0, TAU); ctx.arc(12, -50, 2.4, 0, TAU); ctx.fill();
+  // mira frontal com ponto verde
+  ctx.fillStyle = '#0e0f12'; ctx.fillRect(-3.5, -214, 7, 12);
+  ctx.fillStyle = 'rgba(120,255,90,.35)'; ctx.beginPath(); ctx.arc(0, -209, 6, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#9dff6e'; ctx.beginPath(); ctx.arc(0, -209, 2.6, 0, TAU); ctx.fill();
+  // luva segurando
+  if (withHand) {
+    ctx.fillStyle = '#25282d';
+    ctx.beginPath(); ctx.ellipse(6, 14, 36, 31, -.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#30343a';
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(-21, -6 + i * 13, 11, 7.5, 0, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#3b4048';
+    for (let i = 0; i < 3; i++) ctx.fillRect(-27, -9 + i * 13, 9, 3);
+    ctx.fillStyle = '#2d3137';
+    ctx.beginPath(); ctx.ellipse(-25, -36, 8.5, 18, .25, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5a1418'; ctx.fillRect(14, 6, 18, 5);
+  }
+}
+function drawGun(t, now) {
   const s = Math.min(W, H) / 390;
   const dyaw = wrap(cam.yaw - pYaw), dp = cam.pitch - pPitch; pYaw = cam.yaw; pPitch = cam.pitch;
   swayX += (clamp(-dyaw * F * .8, -45, 45) - swayX) * .15;
   swayY += (clamp(dp * F * .8, -35, 35) - swayY) * .15;
-  const bob = Math.sin(t * 2.2) * 3 * s;
   const rl = reloading > 0 ? Math.sin(clamp((1.3 - reloading) / 1.3, 0, 1) * Math.PI) : 0;
-  const gx = CX + 12 * s + swayX, gy = H - 56 * s + bob + swayY + kick * 28 * s + rl * 160 * s;
+  const onHand = handActive(now);
   ctx.save();
-  ctx.translate(gx, gy); ctx.rotate(-.06 - kick * .28 + rl * .8); ctx.scale(s, s);
-  // manga e braço
-  ctx.fillStyle = '#1b2430';
-  ctx.beginPath(); ctx.moveTo(-14, 260); ctx.lineTo(90, 260); ctx.lineTo(46, 34); ctx.lineTo(-30, 34); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#263241'; ctx.fillRect(-32, 28, 80, 16);
-  // empunhadura
-  ctx.fillStyle = '#1e2024'; ctx.fillRect(-17, -44, 34, 76);
-  // ferrolho (visto de trás)
-  ctx.fillStyle = '#2c3038';
-  ctx.beginPath(); ctx.moveTo(-25, -40); ctx.lineTo(25, -40); ctx.lineTo(19, -196); ctx.lineTo(-19, -196); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#4b515b';
-  ctx.beginPath(); ctx.moveTo(-19, -196); ctx.lineTo(19, -196); ctx.lineTo(15, -206); ctx.lineTo(-15, -206); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#1a1c20'; ctx.lineWidth = 2;
-  for (let y = -62; y > -104; y -= 7) { ctx.beginPath(); ctx.moveTo(-22, y); ctx.lineTo(22, y); ctx.stroke(); }
-  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(22, -46); ctx.lineTo(17, -192); ctx.stroke();
-  // miras traseira e frontal
-  ctx.fillStyle = '#121316';
-  ctx.fillRect(-19, -52, 13, 14); ctx.fillRect(6, -52, 13, 14);
-  ctx.fillStyle = '#e0262f'; ctx.fillRect(-2.5, -214, 5, 10);
-  // mão
-  ctx.fillStyle = '#c48a63';
-  ctx.beginPath(); ctx.ellipse(6, 14, 34, 30, -.2, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#b37a55';
-  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(-20, -4 + i * 13, 10, 7, 0, 0, TAU); ctx.fill(); }
-  ctx.fillStyle = '#d29a74';
-  ctx.beginPath(); ctx.ellipse(-24, -34, 8, 17, .25, 0, TAU); ctx.fill();
-  // clarão do disparo
+  if (onHand) {
+    // arma presa na sua mão de verdade
+    ctx.translate(hand.gx, hand.gy); ctx.rotate(hand.ang - kick * .35 + rl * .9);
+    ctx.scale(hand.k, hand.k); ctx.translate(0, 46 + kick * 18);
+  } else {
+    const bob = Math.sin(t * 2.2) * 3 * s;
+    const gx = CX + 12 * s + swayX, gy = H - 56 * s + bob + swayY + kick * 28 * s + rl * 160 * s;
+    ctx.translate(gx, gy); ctx.rotate(-.06 - kick * .28 + rl * .8); ctx.scale(s, s);
+  }
+  // sombra suave
+  ctx.save(); ctx.translate(6, 8); ctx.globalAlpha = .25; ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.moveTo(-25, -46); ctx.lineTo(25, -46); ctx.lineTo(20, -200); ctx.lineTo(-20, -200); ctx.closePath(); ctx.fill(); ctx.restore();
+  drawPistol(!onHand);
+  // posição do cano na tela
+  const m = ctx.getTransform(), mp = m.transformPoint(new DOMPoint(0, -214));
+  muzzle.x = mp.x / DPR; muzzle.y = mp.y / DPR;
+  const ej = m.transformPoint(new DOMPoint(18, -135)); muzzle.ex = ej.x / DPR; muzzle.ey = ej.y / DPR;
+  // clarão
   if (flash > 0) {
-    ctx.translate(0, -222);
-    const r = 46 + Math.random() * 22;
+    ctx.translate(0, -226);
+    const r = 50 + Math.random() * 26;
     const g = ctx.createRadialGradient(0, 0, 2, 0, 0, r);
-    g.addColorStop(0, '#fffbe0'); g.addColorStop(.35, 'rgba(255,200,60,.95)'); g.addColorStop(1, 'rgba(255,120,0,0)');
+    g.addColorStop(0, '#ffffff'); g.addColorStop(.25, '#fff2b0'); g.addColorStop(.5, 'rgba(255,180,50,.9)'); g.addColorStop(1, 'rgba(255,100,0,0)');
     ctx.fillStyle = g; ctx.beginPath();
-    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, rr = i % 2 ? r * .45 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    for (let i = 0; i < 18; i++) { const a = i / 18 * TAU + Math.random() * .2, rr = i % 2 ? r * .4 : r * (.7 + Math.random() * .4); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 1.3); }
     ctx.closePath(); ctx.fill();
   }
   ctx.restore();
+  // laser da mira
+  ctx.strokeStyle = 'rgba(255,40,40,.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(muzzle.x, muzzle.y); ctx.lineTo(aimX, aimY); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,50,50,.9)'; ctx.beginPath(); ctx.arc(aimX, aimY, 2.5, 0, TAU); ctx.fill();
+}
+function drawShellsSmoke(dt) {
+  for (const p of smoke) {
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += 30 * dt;
+    ctx.fillStyle = `rgba(200,200,200,${clamp(p.life * .35, 0, .35)})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
+  }
+  smoke = smoke.filter(p => p.life > 0);
+  for (const c of shells) {
+    c.life -= dt; c.vy += 1400 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+    ctx.fillStyle = '#c9a03c'; ctx.fillRect(-5, -2.5, 10, 5); ctx.fillStyle = '#f1d27a'; ctx.fillRect(-5, -2.5, 10, 1.5);
+    ctx.restore();
+  }
+  shells = shells.filter(c => c.life > 0);
+}
+function drawHandMarks(now) {
+  if (!handActive(now) || !hand.pts) return;
+  const p = hand.pts[4];
+  ctx.strokeStyle = hand.armed ? '#9be15d' : 'rgba(255,255,255,.7)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, TAU); ctx.stroke();
 }
 
 /* ---------- luz: detectar quando você está embaixo de algo ---------- */
@@ -464,6 +615,7 @@ function spawn() {
 function startGame() {
   zombies = []; parts = []; hp = 100; score = 0; wave = 0; kills = 0; ammo = MAXAMMO; reloading = 0;
   running = true; waveBreak = 0;
+  aimX = CX; aimY = CY; handChip();
   $('over').style.display = 'none'; $('hud').style.display = 'flex';
   setTimeout(nextWave, 1200);
   hud();
@@ -484,13 +636,18 @@ function shoot() {
   if (reloading > 0) return;
   if (ammo <= 0) { sfx.empty(); doReload(); return; }
   ammo--; flash = .08; kick = 1; sfx.shot(); buzz(15);
+  shells.push({ x: muzzle.ex || CX + 40, y: muzzle.ey || H - 150, vx: rand(180, 320), vy: rand(-520, -380), rot: 0, vr: rand(12, 22), life: 1.2 });
+  for (let i = 0; i < 4; i++) smoke.push({ x: muzzle.x, y: muzzle.y, vx: rand(-20, 20), vy: rand(-60, -30), r: rand(5, 10), life: rand(.6, 1.1) });
+  // ponto de mira convertido para o mundo (desfaz a rotação lateral do celular)
+  const ax = aimX - CX, ay = aimY - CY, cr = Math.cos(cam.roll), sr = Math.sin(cam.roll);
+  const wx = CX + ax * cr - ay * sr, wy = CY + ax * sr + ay * cr;
   const live = zombies.filter(z => z.state !== 'die' && z.box).sort((a, b) => a.dist - b.dist);
   for (const z of live) {
     const b = z.box;
-    if (CX >= b.x0 && CX <= b.x1 && CY >= b.y0 && CY <= b.y1) {
-      const head = CY < b.head;
+    if (wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1) {
+      const head = wy < b.head;
       z.hp -= head ? 99 : 1; z.flash = .12; z.dist += .15;
-      blood(CX, CY, head ? 26 : 12);
+      blood(aimX, aimY, head ? 26 : 12);
       sfx.hit();
       if (z.hp <= 0) {
         z.state = 'die'; z.t = 0; kills++;
@@ -643,6 +800,13 @@ function frame(now) {
 
   if (running) update(dt, t);
   if (scanning) updateScan(now);
+  if (running) updateHand(now);
+  {
+    const tx = handActive(now) ? clamp(hand.pts[8].x + (hand.pts[8].x - hand.pts[5].x) * 1.4, 20, W - 20) : CX;
+    const ty = handActive(now) ? clamp(hand.pts[8].y + (hand.pts[8].y - hand.pts[5].y) * 1.4, 80, H - 80) : CY;
+    aimX += (tx - aimX) * .35; aimY += (ty - aimY) * .35;
+    $('cross').style.transform = `translate(${aimX - CX}px,${aimY - CY}px)`;
+  }
 
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -721,7 +885,7 @@ function frame(now) {
     ctx.fillStyle = '#9be15d'; ctx.fillRect(0, y, W, 2);
   }
 
-  if (running) drawGun(t);
+  if (running) { drawShellsSmoke(dt); drawGun(t, now); drawHandMarks(now); }
 
   // clarão do tiro
   if (flash > 0) {
@@ -805,7 +969,7 @@ async function begin(withCam) {
       const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       video.srcObject = st; await video.play().catch(() => {});
       camOn = true; lumT0 = performance.now(); baseLum = 0;
-      loadModel();
+      loadModel(); loadHands();
     } catch (e) {
       camOn = false;
       say('Sem câmera', 'Permita a câmera ou abra por um link https', 3);
@@ -827,7 +991,7 @@ document.addEventListener('visibilitychange', () => { paused = document.hidden; 
 requestAnimationFrame(frame);
 
 /* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
-const VERSION = '4';
+const VERSION = '5';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
   const m = txt.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
