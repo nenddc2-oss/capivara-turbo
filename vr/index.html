@@ -77,15 +77,23 @@ const wrap = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Mat
 
 /* ---------- tela: um olho (teste) ou dois olhos (VR Box) ---------- */
 let W, H, DPR, F, eyes = [], mono = false, camOn = false, running = false;
+const cfg = { scale: .82, ipd: 0, dy: 0 };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('vr-cfg') || '{}')); } catch (e) {}
+function saveCfg() { try { localStorage.setItem('vr-cfg', JSON.stringify(cfg)); } catch (e) {} layout(); }
 function layout() {
   DPR = Math.min(2, devicePixelRatio || 1);
   W = innerWidth; H = innerHeight;
   for (const c of [base, over]) { c.width = W * DPR; c.height = H * DPR; }
   eyes = mono ? [{ x: 0, w: W }] : [{ x: 0, w: W / 2 }, { x: W / 2, w: W / 2 }];
+  // ajustes do VR Box: tamanho da imagem, distância entre os olhos e altura
+  const S = mono ? 1 : cfg.scale;
+  eyes.forEach((e, i) => { e.S = S; const side = mono ? 0 : i ? 1 : -1; e.vx = e.x + e.w / 2 - e.w * S / 2 + side * cfg.ipd; e.vy = H / 2 - H * S / 2 + (mono ? 0 : cfg.dy); });
   F = mono ? Math.max(W, H) * .8 : H * 1.07;
-  $('eyeL').style.left = '0px'; $('eyeL').style.width = eyes[0].w + 'px';
-  $('eyeR').style.display = mono ? 'none' : 'block';
-  if (!mono) { $('eyeR').style.left = eyes[1].x + 'px'; $('eyeR').style.width = eyes[1].w + 'px'; }
+  ['eyeL', 'eyeR'].forEach((id, i) => {
+    const el = $(id), e = eyes[i];
+    if (!e) { el.style.display = 'none'; return; }
+    Object.assign(el.style, { display: 'block', left: e.vx + 'px', top: e.vy + 'px', width: e.w + 'px', height: H + 'px', transformOrigin: '0 0', transform: `scale(${e.S})` });
+  });
 }
 addEventListener('resize', layout); layout();
 function crop(ew) {
@@ -270,7 +278,7 @@ function thumb(id) {
   if (!thumbs[id]) { const im = new Image(); im.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; thumbs[id] = im; }
   return thumbs[id];
 }
-let players = [null, null], ytApi = null, volume = 70;
+let players = [null, null], ytApi = null, volume = 70, needUnmute = false;
 function ensureApi() {
   if (ytApi) return ytApi;
   ytApi = new Promise(res => {
@@ -288,7 +296,11 @@ async function playVideo(v) {
   const mk = (el, mute) => new YT.Player(el, {
     width: 640, height: 397, videoId: v.id,
     playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, fs: 0, iv_load_policy: 3, disablekb: 1, autoplay: 1 },
-    events: { onReady: ev => { if (mute) ev.target.mute(); else ev.target.setVolume(volume); ev.target.playVideo(); } },
+    events: { onReady: ev => {
+      if (mute) ev.target.mute(); else ev.target.setVolume(volume);
+      ev.target.playVideo();
+      if (!mute) setTimeout(() => { try { if (ev.target.getPlayerState() !== 1) { ev.target.mute(); ev.target.playVideo(); needUnmute = true; toast('Toque na tela do celular para ligar o som'); } } catch (e) {} }, 2500);
+    } },
   });
   players[0] = mk('ytL', false);
   if (!mono) players[1] = mk('ytR', true);      // olho direito só mostra a imagem
@@ -325,7 +337,7 @@ function keyRects() {
 }
 /* barra flutuante embaixo da janela, no estilo do Meta Quest */
 function controls() {
-  const list = [['home', 'Início'], ['back', 'Voltar 10 s'], ['play', 'Play / Pausa'], ['fwd', 'Avançar 10 s'], ['vdn', 'Volume −'], ['vup', 'Volume +'], ['size', 'Tamanho'], ['move', 'Mover tela']];
+  const list = [['home', 'Início'], ['back', 'Voltar 10 s'], ['play', 'Play / Pausa'], ['fwd', 'Avançar 10 s'], ['vdn', 'Volume −'], ['vup', 'Volume +'], ['size', 'Tamanho'], ['move', 'Mover tela'], ['cfg', 'Ajustes do VR Box']];
   const r = .032, gap = .088, w = list.length * gap + .2, x0 = -w / 2 + .055, cy = BOT + .105;
   return list.map(([id, label], i) => ({ id, label, cx: x0 + i * gap, cy, r, x: x0 + i * gap - r, y: cy - r, w: r * 2, h: r * 2 }));
 }
@@ -345,6 +357,7 @@ function icon(c, s, id, x, y, r, col) {
   else if (id === 'vdn' || id === 'vup') { c.moveTo(-u * .9, -u * .3); c.lineTo(-u * .5, -u * .3); c.lineTo(0, -u * .75); c.lineTo(0, u * .75); c.lineTo(-u * .5, u * .3); c.lineTo(-u * .9, u * .3); c.closePath(); c.fill();
     c.beginPath(); c.moveTo(u * .35, 0); c.lineTo(u * .95, 0); if (id === 'vup') { c.moveTo(u * .65, -u * .3); c.lineTo(u * .65, u * .3); } c.stroke(); }
   else if (id === 'size') { for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(sx * u * .8, sy * u * .3); c.lineTo(sx * u * .8, sy * u * .8); c.lineTo(sx * u * .3, sy * u * .8); } c.stroke(); }
+  else if (id === 'cfg') { c.arc(0, 0, u * .35, 0, TAU); c.stroke(); c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * TAU / 8; c.moveTo(Math.cos(a) * u * .55, Math.sin(a) * u * .55); c.lineTo(Math.cos(a) * u * .9, Math.sin(a) * u * .9); } c.stroke(); }
   else if (id === 'move') { c.moveTo(0, -u); c.lineTo(0, u); c.moveTo(-u, 0); c.lineTo(u, 0); for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const px = dx * u, py = dy * u; c.moveTo(px - (dy ? u * .3 : 0) - (dx ? dx * -u * .3 : 0), py - (dx ? u * .3 : 0) - (dy ? dy * -u * .3 : 0)); c.lineTo(px, py); c.lineTo(px + (dy ? u * .3 : 0) - (dx ? dx * -u * .3 : 0), py + (dx ? u * .3 : 0) - (dy ? dy * -u * .3 : 0)); } c.stroke(); }
   c.restore();
 }
@@ -396,6 +409,7 @@ function hitAt(x, y) {
   if (p.y > BOT + .015 && p.y < BOT + .04 && Math.abs(p.x) < .08) return { kind: 'btn', id: 'move' };
   if (Math.abs(p.x) > .5 || p.y < TOP || p.y > BOT) return null;
   if (yt.view === 'kbd') { for (const k of keyRects()) if (inR(p, k)) return { kind: 'key', k: k.k }; return { kind: 'none' }; }
+  if (yt.view === 'cfg') { for (const r of cfgRects()) if (inR(p, r)) return { kind: 'cfg', id: r.id }; return { kind: 'none' }; }
   if (yt.view === 'player') return { kind: 'btn', id: 'play' };
   if (inR(p, SEARCH)) return { kind: 'search' };
   for (const t of tabRects()) if (inR(p, t)) return { kind: 'tab', id: t.id };
@@ -410,6 +424,13 @@ const maxScroll = () => Math.max(0, Math.ceil(yt.items.length / GRID.cols) * cel
 function click(h) {
   if (!h || h.kind === 'none') return;
   beep();
+  if (h.kind === 'cfg') {
+    const st = { sdn: ['scale', -.04], sup: ['scale', .04], idn: ['ipd', -4], iup: ['ipd', 4], ydn: ['dy', 4], yup: ['dy', -4] }[h.id];
+    if (st) { cfg[st[0]] = +(cfg[st[0]] + st[1]).toFixed(2); cfg.scale = clamp(cfg.scale, .5, 1); cfg.ipd = clamp(cfg.ipd, -80, 80); cfg.dy = clamp(cfg.dy, -80, 80); saveCfg(); }
+    if (h.id === 'reset') { cfg.scale = .82; cfg.ipd = 0; cfg.dy = 0; saveCfg(); }
+    if (h.id === 'close') yt.view = 'home';
+    return;
+  }
   if (yt.view === 'type' && h.kind !== 'search') { yt.view = 'home'; return; }
   if (h.kind === 'video') playVideo(yt.items[h.i]);
   else if (h.kind === 'search') { if (fromTouch) openKeyboard(); else { yt.view = 'type'; toast('Toque na tela do celular para digitar'); } }
@@ -426,6 +447,7 @@ function action(id) {
   if (id === 'home') { each(q => q.pauseVideo()); yt.view = 'home'; if (!yt.items.length || yt.error) loadHome(yt.query.trim()); return; }
   if (id === 'up') { yt.scroll = clamp(yt.scroll - cellH * 1.5, 0, maxScroll()); return; }
   if (id === 'down') { yt.scroll = clamp(yt.scroll + cellH * 1.5, 0, maxScroll()); return; }
+  if (id === 'cfg') { yt.view = yt.view === 'cfg' ? 'home' : 'cfg'; return; }
   if (id === 'size') { tv.w = tv.w >= 1.1 ? .4 : +(tv.w + .15).toFixed(2); return; }
   if (id === 'move') { app.phase = 'scan'; app.prog = 0; app.need = 8; each(q => q.pauseVideo()); toast('Olhe para a nova superfície e fique parado'); return; }
   if (!p) return;
@@ -576,8 +598,9 @@ let touch = null;
 over.addEventListener('pointerdown', e => {
   if (!running) return;
   unlockAudio();
-  const ex = mono ? e.clientX : e.clientX % eyes[0].w;
-  touch = { ex, ey: e.clientY, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 };
+  if (needUnmute && players[0]) { try { players[0].unMute(); players[0].setVolume(volume); } catch (er) {} needUnmute = false; }
+  const ei = mono || e.clientX < W / 2 ? 0 : 1, E = eyes[ei], ex = (e.clientX - E.vx) / E.S, ey = (e.clientY - E.vy) / E.S;
+  touch = { ex, ey, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0 };
 });
 over.addEventListener('pointermove', e => {
   if (!touch) return;
@@ -632,8 +655,12 @@ function drawScreen(c, fr, cursorP, now) {
   const s = fr.s;
   c.save(); c.translate(fr.ox, fr.oy); c.scale(s, s);
   // corpo da tela
-  c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, -.52, TOP - .02, 1.04, HN + .04, .03); c.fill();
-  c.fillStyle = yt.view === 'player' ? '#000' : '#0f0f0f'; rr(c, -.5, TOP, 1, HN, .02); c.fill();
+  if (yt.view === 'player') {   // o vídeo fica por baixo: só a moldura, sem pintar por cima
+    c.strokeStyle = 'rgba(40,42,48,.95)'; c.lineWidth = .014; rr(c, -.507, TOP - .007, 1.014, HN + .014, .024); c.stroke();
+  } else {
+    c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, -.52, TOP - .02, 1.04, HN + .04, .03); c.fill();
+    c.fillStyle = '#0f0f0f'; rr(c, -.5, TOP, 1, HN, .02); c.fill();
+  }
   c.fillStyle = 'rgba(28,30,36,.85)'; rr(c, -.16, TOP - .06, .32, .042, .021); c.fill();
   c.fillStyle = '#ff0033'; rr(c, -.135, TOP - .05, .03, .022, .006); c.fill();
   txt(c, s, 'YouTube VR', .02, TOP - .039, .02, '#f2f2f2', 600, 'center');
@@ -680,6 +707,7 @@ function drawScreen(c, fr, cursorP, now) {
       txt(c, s, 'Toque na tela do celular para digitar', 0, -.02, .03, '#fff', 700, 'center', .76);
       txt(c, s, 'faça pinça em outro lugar para cancelar', 0, .035, .02, '#aaa', 500, 'center', .76);
     }
+    if (yt.view === 'cfg') drawCfg(c, s, cursorP);
     // teclado
     if (yt.view === 'kbd') {
       c.fillStyle = 'rgba(20,20,20,.97)'; rr(c, -.48, TOP + .085, .96, HN - .1, .02); c.fill();
@@ -713,6 +741,25 @@ function drawCurved(c, fr, cursorP, now, eye) {
     c.drawImage(sc, sx, 0, sw + .5, sc.height, a.x * s, YT * s * f, (b.x - a.x) * s + .6, (YB - YT) * s * f);
   }
   c.restore();
+}
+
+function cfgRects() {
+  const out = [], rows = [['s', 'Tamanho da imagem'], ['i', 'Distância entre os olhos'], ['y', 'Altura']];
+  rows.forEach(([k], r) => { const y = TOP + .14 + r * .09; out.push({ id: k + 'dn', label: '−', x: .1, y, w: .1, h: .07 }, { id: k + 'up', label: '+', x: .32, y, w: .1, h: .07 }); });
+  out.push({ id: 'reset', label: 'Padrão', x: -.3, y: BOT - .1, w: .22, h: .07 }, { id: 'close', label: 'Pronto', x: .08, y: BOT - .1, w: .22, h: .07 });
+  return out;
+}
+function drawCfg(c, s, cursorP) {
+  c.fillStyle = 'rgba(16,18,22,.97)'; rr(c, -.48, TOP + .02, .96, HN - .04, .025); c.fill();
+  txt(c, s, 'Ajustes do VR Box', 0, TOP + .07, .03, '#fff', 800, 'center');
+  const labels = ['Tamanho da imagem', 'Distância entre os olhos', 'Altura'], vals = [Math.round(cfg.scale * 100) + '%', cfg.ipd + ' px', -cfg.dy + ' px'];
+  labels.forEach((l, r) => { const y = TOP + .175 + r * .09; txt(c, s, l, -.42, y, .022, '#ddd', 600); txt(c, s, vals[r], .26, y, .022, '#3ee6ff', 800, 'center'); });
+  for (const b of cfgRects()) {
+    const on = cursorP && inR(cursorP, b);
+    c.fillStyle = on ? '#3ee6ff' : '#2a2d33'; rr(c, b.x, b.y, b.w, b.h, .02); c.fill();
+    txt(c, s, b.label, b.x + b.w / 2, b.y + b.h / 2, b.label.length > 1 ? .022 : .04, on ? '#002' : '#fff', 800, 'center');
+  }
+  txt(c, s, 'Diminua o tamanho se a imagem estiver distorcida nas bordas', 0, BOT - .15, .017, '#9ab', 500, 'center', .9);
 }
 function drawCursor(c, x, y, prog, isHand, flash) {
   c.lineWidth = 3; c.strokeStyle = '#000'; c.beginPath(); c.arc(x, y, 11, 0, TAU); c.stroke();
@@ -751,14 +798,14 @@ function frame(now) {
   bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   bctx.fillStyle = '#000'; bctx.fillRect(0, 0, W, H);
   for (const eye of eyes) {
-    bctx.save(); bctx.beginPath(); bctx.rect(eye.x, 0, eye.w, H); bctx.clip();
-    if (camOn && video.readyState >= 2) { const c = crop(eye.w); bctx.drawImage(video, c.sx, c.sy, c.sw, c.sh, eye.x, 0, eye.w, H); }
+    bctx.save(); bctx.beginPath(); bctx.rect(eye.vx, eye.vy, eye.w * eye.S, H * eye.S); bctx.clip(); bctx.translate(eye.vx, eye.vy); bctx.scale(eye.S, eye.S);
+    if (camOn && video.readyState >= 2) { const c = crop(eye.w); bctx.drawImage(video, c.sx, c.sy, c.sw, c.sh, 0, 0, eye.w, H); }
     else {
       const hy = H / 2 + F * Math.tan(cam.pitch);
       const g = bctx.createLinearGradient(0, hy - H, 0, hy + H); g.addColorStop(0, '#2b3440'); g.addColorStop(.5, '#4a4f55'); g.addColorStop(.5, '#5b4636'); g.addColorStop(1, '#2e2219');
-      bctx.fillStyle = g; bctx.fillRect(eye.x, 0, eye.w, H);
+      bctx.fillStyle = g; bctx.fillRect(0, 0, eye.w, H);
       bctx.strokeStyle = 'rgba(255,255,255,.08)';
-      for (let k = 0; k < 36; k++) { const d = wrap(k * 10 * D2R - cam.yaw); if (Math.abs(d) > 1.3) continue; const x = eye.x + eye.w / 2 + F * Math.tan(d); bctx.beginPath(); bctx.moveTo(x, 0); bctx.lineTo(x, H); bctx.stroke(); }
+      for (let k = 0; k < 36; k++) { const d = wrap(k * 10 * D2R - cam.yaw); if (Math.abs(d) > 1.3) continue; const x = eye.w / 2 + F * Math.tan(d); bctx.beginPath(); bctx.moveTo(x, 0); bctx.lineTo(x, H); bctx.stroke(); }
     }
     bctx.restore();
   }
@@ -778,7 +825,7 @@ function frame(now) {
     const prog = 0;
     const fr0 = tvFrame(0), cursorP = fr0 ? fr0.unmap(cursor.x, cursor.y) : null;
     eyes.forEach((eye, i) => {
-      octx.save(); octx.beginPath(); octx.rect(eye.x, 0, eye.w, H); octx.clip(); octx.translate(eye.x, 0);
+      octx.save(); octx.beginPath(); octx.rect(eye.vx, eye.vy, eye.w * eye.S, H * eye.S); octx.clip(); octx.translate(eye.vx, eye.vy); octx.scale(eye.S, eye.S);
       const cx = eye.w / 2;
       if (app.phase === 'scan') {
         const s = F / tv.dist * tv.w;
@@ -858,7 +905,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '10';
+const VERSION = '11';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
