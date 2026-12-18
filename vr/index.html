@@ -48,7 +48,7 @@ details summary{cursor:pointer;font-weight:600}
   <ol>
     <li>Toque em <b>Começar</b>, permita câmera e movimento e <b>coloque o celular deitado no VR Box</b> (tire a tampa da frente para a câmera ver).</li>
     <li><b>Olhe para uma superfície lisa</b> (mesa ou parede) e fique parado por <b>3 segundos</b>. A tela do YouTube gruda nessa superfície e fica parada lá.</li>
-    <li><b>Toque com o dedo</b> na superfície, em cima do vídeo ou do botão, para clicar. Para rolar, passe o dedo para cima ou para baixo.</li>
+    <li><b>Encoste o dedo</b> na superfície em cima do vídeo ou do botão e segure um instante (o anel enche e clica). Um toque rápido também funciona. Para rolar, arraste o dedo para cima ou para baixo.</li>
   </ol>
   <button class="big" id="go">Começar no VR Box</button>
   <button class="ghost" id="mono">Testar sem VR Box (tela inteira)</button>
@@ -379,7 +379,7 @@ function updateHand(now) {
   handLast = now;
   let r; try { r = hands.detectForVideo(video, now); } catch (e) { return; }
   const L = r && r.landmarks && r.landmarks[0];
-  if (!L) { if (now - fing.seen > 250) fing.hist.length = 0; return; }
+  if (!L) { if (now - fing.seen > 400) { fing.hist.length = 0; fing.hold = null; fing.holdProg = 0; } return; }
   const c = crop(eyes[0].w);
   const P = i => ({ x: (L[i].x * c.vw - c.sx) * c.k, y: (L[i].y * c.vh - c.sy) * c.k });
   const tip = P(8), pip = P(6), wr = P(0), mc = P(9);
@@ -388,40 +388,45 @@ function updateHand(now) {
   if (now - fing.seen > 250) { fing.x = tip.x; fing.y = tip.y; } else { fing.x += (tip.x - fing.x) * .6; fing.y += (tip.y - fing.y) * .6; }
   fing.seen = now;
   fing.hist.push({ x: tip.x, y: tip.y, t: now, s: fing.size });
-  while (fing.hist.length && now - fing.hist[0].t > 400) fing.hist.shift();
+  while (fing.hist.length > 8 || (fing.hist.length && now - fing.hist[0].t > 700)) fing.hist.shift();
+  fing.rate = fing.lastT ? fing.rate * .8 + .2 * (1000 / Math.max(1, now - fing.lastT)) : 0; fing.lastT = now;
   detectTap(now);
 }
 // toque: o dedo desce rápido e para de repente (bateu na superfície)
+// funciona mesmo quando o celular só consegue ler a mão poucas vezes por segundo
 function detectTap(now) {
-  const h = fing.hist, s = fing.size;
-  if (h.length < 4 || now - fing.lastTap < 400) return;
-  const last = h[h.length - 1];
-  const sp = (a, b) => Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, b.t - a.t) * 1000 / s;   // tamanhos de mão por segundo
-  const recent = h.filter(p => now - p.t <= 100), before = h.filter(p => now - p.t > 100 && now - p.t <= 380);
-  let path = 0; for (let i = 1; i < h.length; i++) path += Math.hypot(h[i].x - h[i - 1].x, h[i].y - h[i - 1].y);
-  path /= s;
-  // rolar: movimento comprido para cima/baixo em cima da tela
-  if (path > 1.5) {
-    const fr = tvFrame(0);
-    if (fr && yt.view === 'home' && app.phase === 'use') {
-      const a = fr.unmap(h[0].x, h[0].y), b = fr.unmap(last.x, last.y);
-      if (Math.abs(b.y - a.y) > Math.abs(b.x - a.x) && Math.abs(a.x) < .6) { yt.scroll = clamp(yt.scroll - (b.y - a.y) * 1.2, 0, maxScroll()); fing.hist = [last]; }
+  const h = fing.hist, s = fing.size, last = h[h.length - 1];
+  if (!last || app.phase !== 'use') return;
+  const fr = tvFrame(0);
+  // 1) arrastar: a lista acompanha o dedo
+  if (h.length >= 2 && fr && yt.view === 'home' && !reloc.lost) {
+    const prev = h[h.length - 2], a = fr.unmap(prev.x, prev.y), b = fr.unmap(last.x, last.y);
+    const inGrid = Math.abs(b.x) < .55 && b.y > GRID.top - .05 && b.y < BOT + .05;
+    const dy = b.y - a.y, dx = b.x - a.x;
+    fing.dragAcc = inGrid && Math.abs(dy) > Math.abs(dx) * 1.5 ? (fing.dragAcc || 0) + Math.abs(dy) : 0;
+    if (fing.dragAcc > .05) {
+      yt.scroll = clamp(yt.scroll - dy * 1.3, 0, maxScroll());
+      fing.dragT = now; fing.hold = null;
+      return;
     }
-    return;
   }
-  if (recent.length < 2 || before.length < 2) return;
-  const vNow = sp(recent[0], last);
-  let vPeak = 0; for (let i = 1; i < before.length; i++) vPeak = Math.max(vPeak, sp(before[i - 1], before[i]));
-  // 1) o dedo andou e parou de repente (bateu na parede/mesa)
-  const stop = vPeak > 2 && vNow < vPeak * .35 && path > .1;
-  // 2) a mão foi para frente (ficou menor na câmera) e parou: empurrou a parede
-  const s0 = Math.max(...before.map(p => p.s)), s1 = last.s, sPrev = recent[0].s;
-  const push = s0 > 0 && (s0 - s1) / s0 > .07 && Math.abs(s1 - sPrev) / s1 < .025 && vNow < 1.2;
+  if (now - (fing.dragT || 0) < 350 || now - fing.lastTap < 450) return;
+  // 2) encostar e segurar: dedo parado em cima de um botão ou vídeo
+  const hit = hitAt(last.x, last.y), key = hit && hit.kind !== 'none' ? JSON.stringify(hit) : '';
+  if (!fing.hold || Math.hypot(last.x - fing.hold.x, last.y - fing.hold.y) > s * .22 || key !== fing.hold.key) fing.hold = { x: last.x, y: last.y, t: now, key };
+  fing.holdProg = key && key !== fing.usedKey ? clamp((now - fing.hold.t) / 850, 0, 1) : 0;
+  if (fing.holdProg >= 1) { fing.usedKey = key; fing.usedAt = last; fing.lastTap = now; fing.flash = now; fing.hold = null; fing.holdProg = 0; click(hit); return; }
+  if (key !== fing.usedKey) {} else if (Math.hypot(last.x - (fing.usedAt || last).x, last.y - (fing.usedAt || last).y) > s * .5) fing.usedKey = '';
+  // 3) toque rápido: o dedo andou e parou de repente, ou a mão foi para frente e parou
+  if (h.length < 3) return;
+  const seg = []; for (let i = 1; i < h.length; i++) { const p = h[i - 1], q = h[i]; seg.push(Math.hypot(q.x - p.x, q.y - p.y) / Math.max(16, q.t - p.t) * 1000 / s); }
+  const vLast = seg[seg.length - 1], vPeak = Math.max(...seg.slice(0, -1));
+  const stop = vPeak > 1.8 && vLast < vPeak * .4;
+  const s0 = Math.max(...h.slice(0, -1).map(p => p.s)), sPrev = h[h.length - 2].s;
+  const push = (s0 - last.s) / s0 > .06 && Math.abs(last.s - sPrev) / last.s < .035;
   if (stop || push) {
-    fing.lastTap = now; fing.flash = now;
-    const hit = hitAt(last.x, last.y);
-    if (hit && hit.kind !== 'none') click(hit); else beep(440);   // "tic" para mostrar que o toque foi visto
-    fing.hist = [last];
+    fing.lastTap = now; fing.flash = now; fing.hist = [last]; fing.hold = null;
+    if (key) { fing.usedKey = key; fing.usedAt = last; click(hit); } else beep(440);
   }
 }
 
@@ -441,6 +446,7 @@ function grab() {
 function rememberWall() { if (camOn && video.readyState >= 2) { reloc.tpl = grab(); reloc.seen = performance.now(); reloc.lost = false; } }
 function relocate(now) {
   if (!reloc.tpl || !camOn || app.phase !== 'use' || now - reloc.last < 160) return;
+  if (now - fing.seen < 600) { reloc.seen = now; return; }   // mão na frente da câmera: não confunde com outro lugar
   reloc.last = now;
   const C = grab(); if (!C) return;
   const T = reloc.tpl;
@@ -468,7 +474,7 @@ function relocate(now) {
     if (d < .35 && e < .35 && now - reloc.seen > 1800) reloc.lost = true;
   }
 }
-let pitchFix = 0; window.__vr = { reloc, cam, tv };
+let pitchFix = 0; window.__vr = { reloc, cam, tv, yt, feed: (x, y, s) => { const now = performance.now(); fing.seen = now; fing.x = x; fing.y = y; fing.size = s; fing.hist.push({ x, y, t: now, s }); while (fing.hist.length > 8) fing.hist.shift(); detectTap(now); } };
 
 /* toque na tela do celular (quando não está no VR Box) */
 let touch = null;
@@ -648,7 +654,7 @@ function frame(now) {
   if (running) {
     const handOn = now - fing.seen < 300;
     const cursor = handOn ? { x: fing.x, y: fing.y } : { x: eyes[0].w / 2, y: H / 2 };
-    const prog = 0;   // sem clique pelo olhar: só o dedo clica
+    const prog = handOn ? (fing.holdProg || 0) : 0;   // anel de "encostar e segurar"
     const fr0 = tvFrame(0), cursorP = fr0 ? fr0.unmap(cursor.x, cursor.y) : null;
     eyes.forEach((eye, i) => {
       octx.save(); octx.beginPath(); octx.rect(eye.x, 0, eye.w, H); octx.clip(); octx.translate(eye.x, 0);
@@ -683,7 +689,7 @@ function frame(now) {
       }
       if (app.phase === 'use' && camOn) {   // mostra se a câmera está vendo a sua mão
         octx.font = '700 12px Rubik,sans-serif'; octx.textAlign = 'left'; octx.textBaseline = 'middle';
-        const t = !hands ? 'Mão: carregando…' : handOn ? 'Mão: vista' : 'Mão: não vista';
+        const t = !hands ? 'Mão: carregando…' : handOn ? 'Mão: vista (' + Math.round(fing.rate || 0) + '/s)' : 'Mão: não vista';
         octx.fillStyle = 'rgba(0,0,0,.6)'; rr(octx, 10, H - 34, octx.measureText(t).width + 18, 24, 12); octx.fill();
         octx.fillStyle = handOn ? '#9dff6e' : '#ffb3b3'; octx.fillText(t, 19, H - 22);
       }
@@ -726,7 +732,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '5';
+const VERSION = '6';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
