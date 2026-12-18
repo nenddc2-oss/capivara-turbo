@@ -419,7 +419,7 @@ async function loadPose() {
       runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5 });
     try { pose = await v.PoseLandmarker.createFromOptions(fs, opts('GPU')); }
     catch (e) { pose = await v.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
-  } catch (e) { pose = null; setStatus('Detector indisponível: jogue com o dedo'); mode = 'touch'; }
+  } catch (e) { pose = null; if (mode !== 'ar') { setStatus('Detector indisponível: jogue com o dedo'); mode = 'touch'; } }
 }
 function footOk(now) { return now - poseSeen < 400 && (feet[0].vis || feet[1].vis); }
 function updatePose(now) {
@@ -429,6 +429,24 @@ function updatePose(now) {
   const L = r && r.landmarks && r.landmarks[0];
   if (!L) { lastL = null; feet[0].vis = feet[1].vis = false; return; }
   lastL = L; poseSeen = now;
+  if (mode === 'ar') {
+    // câmera de trás olhando para baixo: segue seus pés na tela e chuta quando o pé passa rápido pela bola
+    const { vw, vh, sc, ox, oy } = coverMap(), b = arBall();
+    for (const k of [0, 1]) {
+      const ids = k ? [28, 30, 32] : [27, 29, 31], F2 = feet[k];
+      const ps = ids.map(i => L[i]).filter(p => (p.visibility ?? 1) > .3);
+      F2.svis = ps.length > 0;
+      if (!F2.svis) { F2.sh = []; F2.sspeed = 0; continue; }
+      const p = { x: ox + ps.reduce((a, c) => a + c.x, 0) / ps.length * vw * sc, y: oy + ps.reduce((a, c) => a + c.y, 0) / ps.length * vh * sc, t: now };
+      F2.sh = F2.sh || []; F2.sh.push(p); while (F2.sh.length > 2 && now - F2.sh[0].t > 130) F2.sh.shift();
+      const p0 = F2.sh[0], dt = (p.t - p0.t) / 1000;
+      F2.svx = dt > .03 ? (p.x - p0.x) / dt : 0; F2.sspeed = dt > .03 ? Math.hypot(p.x - p0.x, p.y - p0.y) / dt : 0; F2.sp = p;
+      if (state === 'ready' && now >= readyAt && onScreen(b) && Math.hypot(p.x - b.x, p.y - b.y) < b.r * 1.9 && F2.sspeed > 650) {
+        kick(.35 + clamp((F2.sspeed - 650) / 1500, 0, 1) * .55, clamp(F2.svx / 1500, -1, 1), true);
+      }
+    }
+    return;
+  }
   const vw = video.videoWidth, vh = video.videoHeight;
   const pt = i => ({ x: (mirror ? 1 - L[i].x : L[i].x) * vw, y: L[i].y * vh, v: L[i].visibility ?? 1 });
   const hl = pt(23), hr = pt(24), al = pt(27), ar = pt(28);
@@ -605,9 +623,12 @@ function drawBallAt(x, y, r, rot) {
   ctx.beginPath(); for (let k = 0; k < 5; k++) { const bb = rot + k * TAU / 5; ctx.lineTo(x + Math.cos(bb) * r * .3, y + Math.sin(bb) * r * .3); } ctx.fill();
   ctx.restore();
 }
-function drawARReady(now, t) {
-  const b = arBall(), live = now >= readyAt;
-  if (!onScreen(b)) {
+function goalPt(x, y, g) { return { x: g.gx + g.gw / 2 + x / GW * g.gw / 2, y: g.gy + g.gh - y / GH * g.gh }; }
+function drawAR(now, t) {
+  const b = arBall(), live = now >= readyAt, g = arGoal();
+  const { gw, gh, gx, gy } = g, gcx = gx + gw / 2;
+  const atSpot = state === 'ready' || state === 'setup';
+  if (atSpot && !onScreen(b)) {
     // seta apontando para onde a bola ficou
     const a = Math.atan2(b.y - H / 2, b.x - W / 2), ex = clamp(b.x, 40, W - 40), ey = clamp(b.y, 130, H - 90);
     ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
@@ -617,31 +638,76 @@ function drawARReady(now, t) {
     const tx = clamp(ex, 70, W - 70), ty = ey + (ey > H / 2 ? -30 : 40);
     ctx.strokeText('a bola está aqui', tx, ty); ctx.fillText('a bola está aqui', tx, ty);
   }
-  // sombra e anel "chute aqui"
-  ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + b.r * .9, b.r * 1.15, b.r * .3, 0, 0, TAU); ctx.fill();
-  const pulse = 1 + Math.sin(t * 5) * .08;
-  ctx.strokeStyle = live ? 'rgba(255,210,63,.9)' : 'rgba(255,255,255,.4)'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.ellipse(b.x, b.y + b.r * .9, b.r * 1.7 * pulse, b.r * .5 * pulse, 0, 0, TAU); ctx.stroke();
-  drawBallAt(b.x, b.y, b.r, t * .3);
-  // mini gol no alto com a mira
-  const { gw, gh, gx, gy } = arGoal();
-  ctx.fillStyle = 'rgba(10,40,20,.55)'; ctx.fillRect(gx - 10, gy - 10, gw + 20, gh + 20);
-  ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1;
-  for (let x = gx; x <= gx + gw + .1; x += gw / 16) { ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(x, gy + gh); ctx.stroke(); }
-  for (let y = gy; y <= gy + gh + .1; y += gh / 6) { ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke(); }
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(gx, gy + gh); ctx.lineTo(gx, gy); ctx.lineTo(gx + gw, gy); ctx.lineTo(gx + gw, gy + gh); ctx.stroke();
-  // goleiro
-  const gcx = gx + gw / 2, kx = gcx + Math.sin(keeper.wave * 1.7) * gw * .05, kh = gh * .8, fl = gy + gh;
-  ctx.fillStyle = '#b6ff3b'; ctx.fillRect(kx - kh * .13, fl - kh * .78, kh * .26, kh * .42);
-  ctx.fillStyle = '#111'; ctx.fillRect(kx - kh * .11, fl - kh * .36, kh * .22, kh * .36);
-  ctx.fillStyle = '#8d5a3b'; ctx.beginPath(); ctx.arc(kx, fl - kh * .88, kh * .1, 0, TAU); ctx.fill();
-  ctx.strokeStyle = '#b6ff3b'; ctx.lineWidth = kh * .07; ctx.beginPath();
-  ctx.moveTo(kx - kh * .13, fl - kh * .74); ctx.lineTo(kx - kh * .3, fl - kh * .9);
-  ctx.moveTo(kx + kh * .13, fl - kh * .74); ctx.lineTo(kx + kh * .3, fl - kh * .9); ctx.stroke();
+  // gol no seu quarto: rede, traves, sombra no chão
+  const shake = result === 'gol' && state === 'result' ? Math.sin(t * 40) * net.a * 4 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(gcx, gy + gh + 4, gw * .55, gh * .08, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(gx, gy, gw, gh);
+  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1;
+  for (let x = gx; x <= gx + gw + .1; x += gw / 16) { ctx.beginPath(); ctx.moveTo(x + shake, gy); ctx.lineTo(x - shake, gy + gh); ctx.stroke(); }
+  for (let y = gy; y <= gy + gh + .1; y += gh / 6) { ctx.beginPath(); ctx.moveTo(gx, y + shake); ctx.lineTo(gx + gw, y - shake); ctx.stroke(); }
+  // goleiro (mergulha de verdade)
+  const kh = gh * .76, kx = gcx + keeper.x / GW * gw / 2, fl = gy + gh - keeper.jump * .6 / GH * gh;
+  ctx.save(); ctx.translate(kx, fl); ctx.rotate(keeper.lean * 1.25);
+  const bob = keeper.diving ? 0 : Math.sin(keeper.wave * 6) * kh * .015;
+  ctx.fillStyle = '#111'; ctx.fillRect(-kh * .11, -kh * .4 + bob, kh * .09, kh * .4); ctx.fillRect(kh * .02, -kh * .4 + bob, kh * .09, kh * .4);
+  ctx.fillStyle = '#ff5a1f'; ctx.fillRect(-kh * .12, -kh * .05, kh * .11, kh * .05); ctx.fillRect(kh * .01, -kh * .05, kh * .11, kh * .05);
+  ctx.fillStyle = '#b6ff3b'; ctx.fillRect(-kh * .14, -kh * .8 + bob, kh * .28, kh * .42);
+  ctx.strokeStyle = '#b6ff3b'; ctx.lineCap = 'round'; ctx.lineWidth = kh * .07;
+  const up = keeper.diving ? 1 : 0;
+  for (const sd of [-1, 1]) {
+    const hx = sd * kh * (.3 + up * .1), hy = -kh * (.9 + up * .2) + bob;
+    ctx.beginPath(); ctx.moveTo(sd * kh * .13, -kh * .76 + bob); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, kh * .055, 0, TAU); ctx.fill();
+  }
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = '#8d5a3b'; ctx.beginPath(); ctx.arc(0, -kh * .9 + bob, kh * .1, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#1a120c'; ctx.beginPath(); ctx.arc(0, -kh * .93 + bob, kh * .1, Math.PI, TAU); ctx.fill();
+  ctx.restore();
+  // traves por cima
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(4, gw * .012);
+  ctx.beginPath(); ctx.moveTo(gx, gy + gh); ctx.lineTo(gx, gy); ctx.lineTo(gx + gw, gy); ctx.lineTo(gx + gw, gy + gh); ctx.stroke();
   // mira
-  const mx = gcx + sweep * (3.9 / GW) * gw / 2, my = gy + gh * .5, r = gh * .16;
-  ctx.strokeStyle = live ? '#ffd23f' : 'rgba(255,210,63,.4)'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(mx, my, r, 0, TAU); ctx.moveTo(mx - r * 1.5, my); ctx.lineTo(mx + r * 1.5, my); ctx.moveTo(mx, my - r * 1.5); ctx.lineTo(mx, my + r * 1.5); ctx.stroke();
+  if (state === 'ready') {
+    const mx = gcx + sweep * (3.9 / GW) * gw / 2, my = gy + gh * .5, r = gh * .16;
+    ctx.strokeStyle = live ? '#ffd23f' : 'rgba(255,210,63,.4)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(mx, my, r, 0, TAU); ctx.moveTo(mx - r * 1.5, my); ctx.lineTo(mx + r * 1.5, my); ctx.moveTo(mx, my - r * 1.5); ctx.lineTo(mx, my + r * 1.5); ctx.stroke();
+  }
+  // bola
+  if (atSpot) {
+    ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + b.r * .9, b.r * 1.15, b.r * .3, 0, 0, TAU); ctx.fill();
+    const pulse = 1 + Math.sin(t * 5) * .08;
+    ctx.strokeStyle = live ? 'rgba(255,210,63,.9)' : 'rgba(255,255,255,.4)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(b.x, b.y + b.r * .9, b.r * 1.7 * pulse, b.r * .5 * pulse, 0, 0, TAU); ctx.stroke();
+    drawBallAt(b.x, b.y, b.r, t * .3);
+  } else if (ball.live) {
+    // a bola voa pelo seu quarto até o gol (mais rápida no começo, como em perspectiva)
+    const p = clamp(ball.z / GOALZ, -.2, 1.1), e = p * 3 / (1 + 2 * Math.max(0, p));
+    const end = goalPt(ball.x, ball.y, g), gr = Math.max(3, gw * .11 / GW / 2);
+    const x = b.x + (end.x - b.x) * e, y = b.y + (end.y - b.y) * e, r = b.r + (gr - b.r) * clamp(e, 0, 1);
+    drawBallAt(x, y, r, ball.rot);
+  }
+}
+function coverMap() { const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh); return { vw, vh, sc, ox: (W - vw * sc) / 2, oy: (H - vh * sc) / 2 }; }
+function drawLegs(now) {
+  if (!lastL || now - poseSeen > 350) return;
+  const { vw, vh, sc, ox, oy } = coverMap();
+  const q = i => ({ x: ox + lastL[i].x * vw * sc, y: oy + lastL[i].y * vh * sc, v: lastL[i].visibility ?? 1 });
+  ctx.lineCap = 'round';
+  for (const chain of [[23, 24], [23, 25, 27, 29, 31, 27], [24, 26, 28, 30, 32, 28]]) {
+    for (let k = 1; k < chain.length; k++) {
+      const a = q(chain[k - 1]), c = q(chain[k]);
+      if (a.v < .3 || c.v < .3) continue;
+      ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+      ctx.strokeStyle = '#9dff6e'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+    }
+  }
+  for (const i of [23, 24, 25, 26, 27, 28, 29, 30, 31, 32]) {
+    const p = q(i); if (p.v < .3) continue;
+    const foot = i >= 29, fast = foot && (feet[i % 2 ? 0 : 1].sspeed || 0) > 650;
+    ctx.fillStyle = fast ? '#ff4b4b' : foot ? '#ffd23f' : '#fff';
+    ctx.beginPath(); ctx.arc(p.x, p.y, foot ? 8 : 6, 0, TAU); ctx.fill();
+  }
+  ctx.lineCap = 'butt';
 }
 
 /* ---------- toque: arrastar para cima ---------- */
@@ -665,7 +731,7 @@ function frame(now) {
   const t = now / 1000;
   if (state !== 'idle') { updatePose(now); updateMotion(now); update(dt, now); }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (mode === 'ar' && (state === 'ready' || state === 'setup')) { ctx.clearRect(0, 0, W, H); drawARReady(now, t); if (state === 'setup') drawSetupMarks(t); requestAnimationFrame(frame); return; }
+  if (mode === 'ar') { ctx.clearRect(0, 0, W, H); drawAR(now, t); drawLegs(now); if (state === 'setup') drawSetupMarks(t); requestAnimationFrame(frame); return; }
   drawStadium(t);
   const behind = ball.z > GOALZ + .05;
   drawNetAndGoal();
@@ -726,7 +792,7 @@ async function begin(m) {
       const st = await openCam(true);
       video.srcObject = st; await video.play().catch(() => {});
       document.body.prepend(video); video.classList.add('full');
-      camOn = true; mode = 'ar';
+      camOn = true; mode = 'ar'; loadPose();
     } catch (e) { mode = 'touch'; camOn = false; }
   } else if (m !== 'touch') {
     mirror = m === 'front';
@@ -755,7 +821,7 @@ for (const id of ['adjust', 'done', 'setup']) $(id).addEventListener('pointerdow
 $('swcam').addEventListener('pointerdown', e => e.stopPropagation());
 
 /* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
-const VERSION = '5';
+const VERSION = '6';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
   const m = txt.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
