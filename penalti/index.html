@@ -16,6 +16,10 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 #swcam{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 74px);right:calc(env(safe-area-inset-right) + 10px);min-height:44px;padding:0 14px;border-radius:12px;background:#000b;border:2px solid #fff5;font-weight:800;font-size:14px}
+#adjust{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 124px);right:calc(env(safe-area-inset-right) + 10px);min-height:44px;padding:0 14px;border-radius:12px;background:#000b;border:2px solid #fff5;font-weight:800;font-size:14px}
+#setup{pointer-events:auto;position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 58px);display:none;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 10px}
+#setup button{min-height:48px;padding:0 14px;border-radius:12px;background:#000c;border:2px solid #fff5;font-weight:800;font-size:15px}
+#setup #done{background:var(--yellow);color:#1b1400;border-color:var(--yellow);padding:0 26px}
 #pip{position:fixed;z-index:2;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 10px);width:min(30vw,220px);border-radius:12px;overflow:hidden;border:3px solid #fff8;background:#000;display:none;box-shadow:0 4px 18px #000a}
 #pip video{display:block;width:100%;height:auto}
 #pip canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -32,7 +36,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 #big{position:absolute;left:0;right:0;top:38%;text-align:center;font:400 clamp(44px,12vw,96px)/1 Bungee,Rubik,sans-serif;text-shadow:0 5px 0 #000,0 0 30px #000;opacity:0;transform:scale(.6);transition:opacity .2s,transform .25s}
 #big.on{opacity:1;transform:scale(1)}
 #big small{display:block;font:800 18px Rubik,sans-serif;margin-top:8px;text-shadow:0 2px 4px #000}
-#power{position:absolute;right:calc(env(safe-area-inset-right) + 14px);bottom:20px;width:18px;height:40vh;max-height:240px;background:#000a;border:2px solid #fff6;border-radius:10px;overflow:hidden;display:flex;align-items:flex-end}
+#power{display:none;position:absolute;right:calc(env(safe-area-inset-right) + 14px);bottom:20px;width:18px;height:40vh;max-height:240px;background:#000a;border:2px solid #fff6;border-radius:10px;overflow:hidden;align-items:flex-end}
 #pw{display:block;width:100%;height:0;background:linear-gradient(0deg,#35d16b,#ffd23f 60%,#ff4b4b);transition:height .15s}
 
 .screen{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 20px);background:radial-gradient(circle at 50% 25%,#1e6b3a 0%,#0a1a12 72%);overflow:auto}
@@ -60,6 +64,12 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
   <div id="big"></div>
   <div id="power"><i id="pw"></i></div>
   <button id="swcam" style="display:none">Trocar câmera</button>
+  <button id="adjust" style="display:none">Ajustar</button>
+  <div id="setup">
+    <button data-k="br" data-d="-0.015">Bola −</button><button data-k="br" data-d="0.015">Bola +</button>
+    <button data-k="gw" data-d="-0.08">Gol −</button><button data-k="gw" data-d="0.08">Gol +</button>
+    <button id="done">Pronto</button>
+  </div>
 </div>
 
 <div class="screen" id="start">
@@ -242,7 +252,7 @@ function update(dt, now) {
   if (state === 'ready') {
     if (now < readyAt) setStatus('Prepare-se…');
     else if (mode === 'touch') setStatus('Arraste o dedo para cima para chutar', true);
-    else if (mode === 'ar') setStatus(motion.glob > .35 ? 'Segure o celular firme' : 'Aponte para o chão e chute a bola!', motion.glob <= .35);
+    else if (mode === 'ar') setStatus(motion.shake >= 4 ? 'Segure o celular firme' : 'Chute a bola!', motion.shake < 4);
     else setStatus(footOk(now) ? 'Pé detectado: CHUTE!' : (pose ? 'Fique de corpo inteiro na câmera, com os pés' : 'Carregando detector de corpo…'), footOk(now));
   }
 }
@@ -468,37 +478,92 @@ const mc = document.createElement('canvas'); mc.width = 64; mc.height = 48;
 const mctx = mc.getContext('2d', { willReadFrequently: true });
 let mPrev = null, mPrev2 = null, mLast = 0;
 const motion = { frac: 0, glob: 0, cx: null, vx: 0, max: 0 }; window.__pm = motion;
-function arBall() { const r = Math.min(W, H) * .11; return { x: CX, y: H * .7, r }; }
+/* posição da bola e do gol na tela (você escolhe no ajuste; fica salvo) */
+const lay = { bx: .5, by: .7, br: .11, gx: .5, gy: .2, gw: .78 };
+try { Object.assign(lay, JSON.parse(localStorage.getItem('penalti-lay') || '{}')); } catch (e) {}
+function saveLay() { try { localStorage.setItem('penalti-lay', JSON.stringify(lay)); } catch (e) {} }
+function arBall() { return { x: lay.bx * W, y: lay.by * H, r: Math.min(W, H) * lay.br }; }
+function arGoal() { const gw = Math.min(W * lay.gw, 560), gh = gw * .34; return { gw, gh, gx: lay.gx * W - gw / 2, gy: lay.gy * H - gh / 2 }; }
+
 function updateMotion(now) {
   if (mode !== 'ar' || !camOn || video.readyState < 2 || now - mLast < 40) return;
   mLast = now;
   let d; try { mctx.drawImage(video, 0, 0, 64, 48); d = mctx.getImageData(0, 0, 64, 48).data; } catch (e) { return; }
   const cur = new Uint8Array(3072);
   for (let i = 0, j = 0; i < 3072; i++, j += 4) cur[i] = d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11;
-  const prev = mPrev2; mPrev2 = mPrev; mPrev = cur;      // compara com 2 quadros atrás (mais sensível)
+  const prev = mPrev2; mPrev2 = mPrev; mPrev = cur;      // compara com 2 quadros atrás
   if (!prev) return;
   // área da bola na imagem da câmera
   const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh), ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
   const toC = (x, y) => [(x - ox) / sc / vw * 64, (y - oy) / sc / vh * 48];
   const b = arBall();
-  const [x0, y0] = toC(b.x - b.r * 1.7, b.y - b.r * 1.5), [x1, y1] = toC(b.x + b.r * 1.7, b.y + b.r * 1.3);
-  let zc = 0, zn = 0, gc = 0, sx = 0;
-  for (let y = 0; y < 48; y++) for (let x = 0; x < 64; x++) {
-    const i = y * 64 + x, ch = Math.abs(cur[i] - prev[i]) > 28;
-    if (ch) gc++;
-    if (x >= x0 && x <= x1 && y >= y0 && y <= y1) { zn++; if (ch) { zc++; sx += x; } }
+  const [x0, y0] = toC(b.x - b.r * 1.6, b.y - b.r * 1.4), [x1, y1] = toC(b.x + b.r * 1.6, b.y + b.r * 1.2);
+  const inZ = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  // 1) descobre quanto o celular tremeu (olhando fora da bola) e desconta
+  const R = 4; let best = Infinity, sx0 = 0, sy0 = 0;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    let s = 0;
+    for (let y = R; y < 48 - R; y += 2) for (let x = R; x < 64 - R; x += 2) {
+      if (inZ(x, y)) continue;
+      s += Math.abs(cur[y * 64 + x] - prev[(y + dy) * 64 + x + dx]);
+    }
+    if (s < best) { best = s; sx0 = dx; sy0 = dy; }
   }
-  motion.frac = zn ? zc / zn : 0; motion.max = Math.max(motion.max, motion.frac);
-  motion.glob = gc / 3072;
+  motion.shake = Math.max(Math.abs(sx0), Math.abs(sy0));
+  // 2) mudanças que sobram depois de descontar o tremido
+  let zc = 0, zn = 0, oc = 0, on = 0, sx = 0;
+  for (let y = R; y < 48 - R; y++) for (let x = R; x < 64 - R; x++) {
+    const ch = Math.abs(cur[y * 64 + x] - prev[(y + sy0) * 64 + x + sx0]) > 34;
+    if (inZ(x, y)) { zn++; if (ch) { zc++; sx += x; } } else { on++; if (ch) oc++; }
+  }
+  motion.frac = zn ? zc / zn : 0;
+  motion.glob = on ? oc / on : 0;
   const cx = zc > 3 ? sx / zc : null;
   if (cx != null && motion.cx != null) motion.vx = (cx - motion.cx) / Math.max(1, x1 - x0);
   motion.cx = cx;
-  // pé passando pela bola, com o celular parado
-  if (state === 'ready' && performance.now() >= readyAt && motion.frac > .17 && motion.frac > motion.glob * 2.2 && motion.glob < .35) {
-    mPrev = mPrev2 = null;
-    kick(.3 + clamp((motion.frac - .17) / .5, 0, 1) * .55 + rand(0, .1), clamp(motion.vx * 2.2, -1, 1), true);
+  // 3) é chute só se algo grande entra na bola, o resto da imagem está parado e dura 2 quadros seguidos
+  const hit = motion.frac > .22 && motion.frac > motion.glob * 4 + .06 && motion.shake < R && motion.glob < .2;
+  motion.hits = hit ? (motion.hits || 0) + 1 : 0;
+  if (state === 'ready' && performance.now() >= readyAt && motion.hits >= 2) {
+    mPrev = mPrev2 = null; motion.hits = 0;
+    kick(.3 + clamp((motion.frac - .22) / .5, 0, 1) * .55 + rand(0, .1), clamp(motion.vx * 2.2, -1, 1), true);
   }
 }
+
+/* ---------- ajuste: arrastar a bola e o gol ---------- */
+let drag = null;
+function setupStart() {
+  state = 'setup'; hideBig();
+  $('setup').style.display = 'flex'; $('adjust').style.display = 'none';
+  setStatus('Arraste a bola e o gol para onde quiser', true);
+}
+function setupDone() {
+  saveLay();
+  $('setup').style.display = 'none'; $('adjust').style.display = 'block';
+  mPrev = mPrev2 = null; motion.hits = 0;
+  resetShot();
+}
+function setupDown(e) {
+  const b = arBall(), g = arGoal(), x = e.clientX, y = e.clientY;
+  if (Math.hypot(x - b.x, y - b.y) < b.r * 1.8) drag = { what: 'ball', dx: b.x - x, dy: b.y - y };
+  else if (x > g.gx - 20 && x < g.gx + g.gw + 20 && y > g.gy - 20 && y < g.gy + g.gh + 20) drag = { what: 'goal', dx: g.gx + g.gw / 2 - x, dy: g.gy + g.gh / 2 - y };
+}
+function setupMove(e) {
+  if (!drag) return;
+  const x = clamp(e.clientX + drag.dx, 20, W - 20), y = clamp(e.clientY + drag.dy, 60, H - 40);
+  if (drag.what === 'ball') { lay.bx = x / W; lay.by = y / H; } else { lay.gx = x / W; lay.gy = y / H; }
+}
+function drawSetupMarks(t) {
+  const b = arBall(), g = arGoal();
+  ctx.setLineDash([8, 6]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 1.6, 0, TAU); ctx.stroke();
+  ctx.strokeRect(g.gx - 16, g.gy - 16, g.gw + 32, g.gh + 32);
+  ctx.setLineDash([]);
+  ctx.font = '800 14px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 4;
+  for (const [txt, x, y] of [['arraste a bola', b.x, b.y + b.r * 1.6 + 22], ['arraste o gol', g.gx + g.gw / 2, g.gy + g.gh + 38]]) { ctx.strokeText(txt, x, y); ctx.fillText(txt, x, y); }
+}
+
 function drawBallAt(x, y, r, rot) {
   const g = ctx.createRadialGradient(x - r * .35, y - r * .35, r * .1, x, y, r);
   g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#c9ced6');
@@ -520,14 +585,14 @@ function drawARReady(now, t) {
   ctx.beginPath(); ctx.ellipse(b.x, b.y + b.r * .9, b.r * 1.7 * pulse, b.r * .5 * pulse, 0, 0, TAU); ctx.stroke();
   drawBallAt(b.x, b.y, b.r, t * .3);
   // mini gol no alto com a mira
-  const gw = Math.min(W * .78, 460), gh = gw * .34, gx = CX - gw / 2, gy = Math.max(110, H * .14);
+  const { gw, gh, gx, gy } = arGoal();
   ctx.fillStyle = 'rgba(10,40,20,.55)'; ctx.fillRect(gx - 10, gy - 10, gw + 20, gh + 20);
   ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1;
   for (let x = gx; x <= gx + gw + .1; x += gw / 16) { ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(x, gy + gh); ctx.stroke(); }
   for (let y = gy; y <= gy + gh + .1; y += gh / 6) { ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke(); }
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(gx, gy + gh); ctx.lineTo(gx, gy); ctx.lineTo(gx + gw, gy); ctx.lineTo(gx + gw, gy + gh); ctx.stroke();
   // goleiro
-  const kx = CX + Math.sin(keeper.wave * 1.7) * gw * .05, kh = gh * .8, fl = gy + gh;
+  const gcx = gx + gw / 2, kx = gcx + Math.sin(keeper.wave * 1.7) * gw * .05, kh = gh * .8, fl = gy + gh;
   ctx.fillStyle = '#b6ff3b'; ctx.fillRect(kx - kh * .13, fl - kh * .78, kh * .26, kh * .42);
   ctx.fillStyle = '#111'; ctx.fillRect(kx - kh * .11, fl - kh * .36, kh * .22, kh * .36);
   ctx.fillStyle = '#8d5a3b'; ctx.beginPath(); ctx.arc(kx, fl - kh * .88, kh * .1, 0, TAU); ctx.fill();
@@ -535,15 +600,17 @@ function drawARReady(now, t) {
   ctx.moveTo(kx - kh * .13, fl - kh * .74); ctx.lineTo(kx - kh * .3, fl - kh * .9);
   ctx.moveTo(kx + kh * .13, fl - kh * .74); ctx.lineTo(kx + kh * .3, fl - kh * .9); ctx.stroke();
   // mira
-  const mx = CX + sweep * (3.9 / GW) * gw / 2, my = gy + gh * .5, r = gh * .16;
+  const mx = gcx + sweep * (3.9 / GW) * gw / 2, my = gy + gh * .5, r = gh * .16;
   ctx.strokeStyle = live ? '#ffd23f' : 'rgba(255,210,63,.4)'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(mx, my, r, 0, TAU); ctx.moveTo(mx - r * 1.5, my); ctx.lineTo(mx + r * 1.5, my); ctx.moveTo(mx, my - r * 1.5); ctx.lineTo(mx, my + r * 1.5); ctx.stroke();
 }
 
 /* ---------- toque: arrastar para cima ---------- */
 let sw = null;
-cv.addEventListener('pointerdown', e => { initAudio(); sw = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+cv.addEventListener('pointerdown', e => { initAudio(); if (state === 'setup') { setupDown(e); return; } sw = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+cv.addEventListener('pointermove', e => { if (state === 'setup') setupMove(e); });
 cv.addEventListener('pointerup', e => {
+  if (state === 'setup') { drag = null; return; }
   if (!sw) return;
   const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = Math.max(30, performance.now() - sw.t);
   sw = null;
@@ -559,7 +626,7 @@ function frame(now) {
   const t = now / 1000;
   if (state !== 'idle') { updatePose(now); updateMotion(now); update(dt, now); }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (mode === 'ar' && state === 'ready') { ctx.clearRect(0, 0, W, H); drawARReady(now, t); requestAnimationFrame(frame); return; }
+  if (mode === 'ar' && (state === 'ready' || state === 'setup')) { ctx.clearRect(0, 0, W, H); drawARReady(now, t); if (state === 'setup') drawSetupMarks(t); requestAnimationFrame(frame); return; }
   drawStadium(t);
   const behind = ball.z > GOALZ + .05;
   drawNetAndGoal();
@@ -633,16 +700,23 @@ async function begin(m) {
   }
   if (mode === 'touch') $('power').style.display = 'flex';
   if (camOn) $('swcam').style.display = 'block';
-  resetShot();
+  if (mode === 'ar') setupStart(); else resetShot();
 }
 $('front').addEventListener('click', () => begin('front'));
 $('back').addEventListener('click', () => begin('back'));
 $('touch').addEventListener('click', () => begin('touch'));
 $('swcam').addEventListener('click', switchCam);
+$('adjust').addEventListener('click', e => { e.stopPropagation(); if (state === 'ready') setupStart(); });
+$('done').addEventListener('click', e => { e.stopPropagation(); setupDone(); });
+for (const bt of document.querySelectorAll('#setup [data-k]')) bt.addEventListener('click', e => {
+  e.stopPropagation(); const k = bt.dataset.k, d = +bt.dataset.d;
+  lay[k] = k === 'br' ? clamp(lay[k] + d, .05, .22) : clamp(lay[k] + d, .3, 1);
+});
+for (const id of ['adjust', 'done', 'setup']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
 $('swcam').addEventListener('pointerdown', e => e.stopPropagation());
 
 /* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
-const VERSION = '3';
+const VERSION = '4';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
   const m = txt.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
