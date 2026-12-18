@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Gravar minha voz no vídeo</title>
+<meta name="theme-color" content="#1e0a46">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--yel:#ffd23f;--pink:#ff4fa3;--cya:#3ee6ff;--bg:#1e0a46}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:#fff;font:16px/1.4 Rubik,system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 16px)}
+h1{font-size:22px;margin:4px 0 2px;color:var(--yel)}
+p.sub{margin:0 0 10px;color:#cbbfe6;font-size:14px;text-align:center;max-width:420px}
+#stage{position:relative;width:min(100%,46vh);aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#000;box-shadow:0 10px 40px #0008}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#prompt{position:absolute;left:0;right:0;bottom:12%;text-align:center;padding:0 14px;pointer-events:none}
+#prompt div{display:inline-block;background:rgba(0,0,0,.75);border:2px solid var(--yel);border-radius:14px;padding:8px 14px;font-weight:800;font-size:clamp(16px,4.6vw,22px)}
+#prompt small{display:block;color:var(--yel);font-size:12px;font-weight:600}
+#count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:120px;font-weight:800;color:var(--yel);text-shadow:0 6px 0 #000;background:rgba(0,0,0,.35)}
+#rec{position:absolute;top:10px;left:10px;display:none;align-items:center;gap:6px;background:rgba(0,0,0,.6);border-radius:999px;padding:4px 10px;font-weight:800;font-size:13px}
+#rec i{width:10px;height:10px;border-radius:50%;background:#ff2a2a;animation:b 1s infinite}
+@keyframes b{50%{opacity:.2}}
+#meter{height:8px;width:min(100%,46vh);background:#ffffff1a;border-radius:6px;margin-top:10px;overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#35d16b,var(--yel),#ff4b4b)}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:12px;width:min(100%,420px)}
+button,a.btn{flex:1;min-height:52px;border:0;border-radius:14px;font:800 16px Rubik,sans-serif;cursor:pointer;text-decoration:none;display:flex;align-items:center;justify-content:center;color:#1b1400;background:var(--yel);box-shadow:0 4px 0 #8a6d00}
+button.ghost,a.ghost{background:transparent;color:#fff;border:2px solid #ffffff44;box-shadow:none}
+button.red{background:#ff2a2a;color:#fff;box-shadow:0 4px 0 #8a0000}
+button:disabled{opacity:.5}
+#script{width:min(100%,420px);margin-top:14px;background:#ffffff10;border-radius:14px;padding:10px 14px;font-size:14px;color:#e6defa}
+#script b{color:var(--yel)}
+#msg{margin-top:10px;font-size:14px;color:#ffb3b3;text-align:center;min-height:20px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<h1>Gravar minha voz no vídeo</h1>
+<p class="sub">As frases aparecem na hora certa. Fale junto com elas. No final, o vídeo sai com a sua voz e a música.</p>
+
+<div id="stage">
+  <video id="v" src="video.mp4" playsinline preload="auto" muted></video>
+  <canvas id="cv" width="720" height="1280" style="display:none"></canvas>
+  <div id="prompt"><div><small>Fale:</small><span id="line">Toque em "Gravar minha voz"</span></div></div>
+  <div id="count">3</div>
+  <div id="rec"><i></i>GRAVANDO</div>
+</div>
+<div id="meter"><i id="lvl"></i></div>
+<div id="msg"></div>
+
+<div class="row" id="ctrls">
+  <button id="go">Gravar minha voz</button>
+  <button class="ghost" id="test">Ver o vídeo</button>
+</div>
+<div class="row" id="done" style="display:none">
+  <a class="btn" id="dl" download="meu-video-jogo-com-o-claude.mp4">Baixar vídeo</a>
+  <button class="ghost" id="again">Gravar de novo</button>
+</div>
+
+<div id="script">
+  <b>0:00</b> Oi, pessoal!<br>
+  <b>0:02</b> Eu vou fazer um jogo com o Claude...<br>
+  <b>0:06</b> ...do zero!<br>
+  <b>0:09</b> E quem vai fazer são vocês!<br>
+  <b>0:13</b> Comenta aqui o que eu devo colocar no jogo!
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const v = $('v'), cv = $('cv'), ctx = cv.getContext('2d');
+const LINES = [[0, 'Oi, pessoal!'], [2.6, 'Eu vou fazer um jogo com o Claude...'], [6.2, '...do zero!'], [9.2, 'E quem vai fazer são vocês!'], [13.6, 'Comenta aqui o que eu devo colocar no jogo!']];
+let ac = null, mic = null, rec = null, chunks = [], recording = false, analyser = null, lastUrl = null;
+
+function lineAt(t) { let s = LINES[0][1]; for (const [at, l] of LINES) if (t >= at - .3) s = l; return s; }
+function tick() {
+  if (!v.paused) $('line').textContent = lineAt(v.currentTime);
+  if (recording) ctx.drawImage(v, 0, 0, cv.width, cv.height);
+  if (analyser) { const a = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(a); let m = 0; for (const x of a) m = Math.max(m, Math.abs(x - 128)); $('lvl').style.width = Math.min(100, m / 1.1) + '%'; }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+$('test').onclick = () => { v.muted = false; v.currentTime = 0; v.play(); };
+
+async function start() {
+  $('msg').textContent = '';
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) { $('msg').textContent = 'Preciso da permissão do microfone para gravar a sua voz.'; return; }
+  ac = ac || new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
+  const dest = ac.createMediaStreamDestination();
+  // sua voz, bem na frente
+  const ms = ac.createMediaStreamSource(mic), vg = ac.createGain(); vg.gain.value = 1.4;
+  analyser = ac.createAnalyser(); analyser.fftSize = 512;
+  ms.connect(vg); vg.connect(dest); ms.connect(analyser);
+  // música do vídeo baixinha, só dentro da gravação (não sai no alto-falante, para não atrapalhar a voz)
+  if (!v._src) { v._src = ac.createMediaElementSource(v); }
+  const mg = ac.createGain(); mg.gain.value = .3; v._src.disconnect(); v._src.connect(mg); mg.connect(dest);
+  v.muted = false;
+  const stream = cv.captureStream ? cv.captureStream(30) : null;
+  if (!stream || !window.MediaRecorder) { $('msg').textContent = 'Este navegador não consegue gravar. Tente no Chrome.'; return; }
+  dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  const type = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  chunks = [];
+  rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 5e6, audioBitsPerSecond: 160000 } : undefined);
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = finish;
+  // contagem 3, 2, 1
+  $('ctrls').style.display = 'none'; $('done').style.display = 'none';
+  v.pause(); v.currentTime = 0; ctx.drawImage(v, 0, 0, cv.width, cv.height);
+  $('count').style.display = 'flex';
+  for (const n of ['3', '2', '1']) { $('count').textContent = n; await new Promise(r => setTimeout(r, 800)); }
+  $('count').style.display = 'none';
+  $('rec').style.display = 'flex';
+  recording = true; rec.start(500);
+  await v.play();
+}
+function finish() {
+  recording = false; $('rec').style.display = 'none';
+  mic && mic.getTracks().forEach(t => t.stop()); analyser = null; $('lvl').style.width = '0';
+  const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' });
+  const ext = (rec.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+  if (lastUrl) URL.revokeObjectURL(lastUrl);
+  lastUrl = URL.createObjectURL(blob);
+  $('dl').href = lastUrl; $('dl').download = 'meu-video-jogo-com-o-claude.' + ext;
+  $('done').style.display = 'flex'; $('ctrls').style.display = 'flex';
+  // mostra o resultado no quadro
+  try { v._src.disconnect(); v._src.connect(ac.destination); } catch (e) {}   // agora sim, som no alto-falante para ouvir o resultado
+  v.src = lastUrl; v.muted = false; v.load(); v.play().catch(() => {});
+  v.onended = null;
+  $('line').textContent = 'Pronto! Veja como ficou e baixe o vídeo';
+  if (ext === 'webm') $('msg').textContent = 'O vídeo saiu em .webm. Se o app não aceitar, abra no CapCut e exporte de novo.';
+}
+v.addEventListener('ended', () => { if (recording && rec && rec.state === 'recording') setTimeout(() => rec.stop(), 300); });
+$('go').onclick = start;
+$('again').onclick = () => { v.src = 'video.mp4'; v.load(); $('done').style.display = 'none'; start(); };
+}
+</script>
+</body>
+</html>
