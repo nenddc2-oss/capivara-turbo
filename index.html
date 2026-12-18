@@ -268,7 +268,7 @@ cv.addEventListener('pointerup', () => {
 
 /* ---------- áudio ---------- */
 let ac = null;
-function initAudio() { try { ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }
+function initAudio() { try { if (!ac || ac.state === 'closed') ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }
 function out(pan) {
   if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); p.connect(ac.destination); return p; }
   return ac.destination;
@@ -309,7 +309,7 @@ const NAMES = { bed: 'cama', couch: 'sofá', chair: 'cadeira', 'dining table': '
 const SPAWNERS = new Set(['bed', 'couch', 'chair', 'dining table', 'tv', 'refrigerator', 'suitcase', 'potted plant', 'toilet', 'bench']);
 let model = null, detBusy = false, lastDet = [], lastDetT = 0;
 const objs = [];   // objetos do quarto: posição no mundo (wx, wy) em metros
-const P = { x: 0, y: 0 };  // sua posição no quarto, estimada pelos móveis
+const P = { x: 0, y: 0 }, P0 = { x: 0, y: 0 };  // sua posição no quarto, estimada pelos móveis
 let locT = 0;
 function rel(o) { const dx = o.wx - P.x, dy = o.wy - P.y; o.dist = Math.max(.3, Math.hypot(dx, dy)); o.yaw = Math.atan2(dx, dy); }
 function toWorld(o) { o.wx = P.x + o.dist * Math.sin(o.yaw); o.wy = P.y + o.dist * Math.cos(o.yaw); }
@@ -338,8 +338,10 @@ async function detect() {
   if (!scanning && performance.now() - detLast < 500) return;   // no escaneamento detecta mais rápido
   detLast = performance.now();
   detBusy = true;
+  const yaw0 = cam.yaw, pitch0 = cam.pitch;   // direção na hora da "foto"
   try {
     const preds = await model.detect(video, 10, 0.45);
+    if (Math.abs(wrap(cam.yaw - yaw0)) > .25) { detBusy = false; return; }   // virou demais durante a detecção: descarta
     const { sc, ox, oy } = videoMap();
     lastDet = preds.map(p => ({ label: p.class, score: p.score,
       x: ox + p.bbox[0] * sc, y: oy + p.bbox[1] * sc, w: p.bbox[2] * sc, h: p.bbox[3] * sc }));
@@ -349,9 +351,9 @@ async function detect() {
     for (const d of lastDet) {
       if (d.label === 'person') continue;
       const cxs = d.x + d.w / 2, by = d.y + d.h;
-      const yaw = wrap(cam.yaw + Math.atan((cxs - CX) / F));
-      const el = Math.atan((CY - by) / F) + cam.pitch;       // ângulo da base do objeto
-      const floorOk = el < -0.04 && by < H * .97;             // a base aparece encostando no chão
+      const yaw = wrap(yaw0 + Math.atan((cxs - CX) / F));
+      const el = Math.atan((CY - by) / F) + pitch0;       // ângulo da base do objeto
+      const floorOk = el < -0.04 && by < H * .97 && Math.abs(eyeH - 1.5) < .08;   // abaixado: altura dos olhos incerta             // a base aparece encostando no chão
       const floorDist = floorOk ? clamp(eyeH / Math.tan(-el), 0.6, 8) : 0;
       const ang = d.h / F;                                    // tamanho aparente
       const sizeOk = d.y > 4 && by < H * .97;
@@ -380,16 +382,22 @@ async function detect() {
           seen: performance.now(), spawn: SPAWNERS.has(d.label) });
       }
     }
-    if (en && running) {
+    if (en && running && !hidden) {
       let sx = ex / en - P.x, sy = ey / en - P.y; const sl = Math.hypot(sx, sy);
       if (sl > .7) { sx *= .7 / sl; sy *= .7 / sl; }
       P.x += sx * .55; P.y += sy * .55;
       locT = performance.now();
     }
-    while (objs.length > 24) objs.shift();
+    while (objs.length > 24) {
+      // tira primeiro coisas pequenas (copo, livro…) e as vistas há mais tempo; móveis ficam
+      let worst = -1;
+      for (let i = 0; i < objs.length; i++) { const o = objs[i]; if (o.fake) continue;
+        if (worst < 0 || (o.spawn ? 1 : 0) < (objs[worst].spawn ? 1 : 0) || ((o.spawn ? 1 : 0) === (objs[worst].spawn ? 1 : 0) && o.seen < objs[worst].seen)) worst = i; }
+      if (worst < 0) break; objs.splice(worst, 1);
+    }
     const n = objs.filter(o => o.spawn).length;
     if (running) setScan(performance.now() - locT < 3000
-      ? 'Rastreando · andou ' + Math.hypot(P.x, P.y).toFixed(1).replace('.', ',') + ' m'
+      ? 'Rastreando · andou ' + Math.hypot(P.x - P0.x, P.y - P0.y).toFixed(1).replace('.', ',') + ' m'
       : 'Mostre um móvel para eu te rastrear');
     else setScan(n ? `${n} esconderijo${n > 1 ? 's' : ''} de zumbi` : 'Escaneando quarto…');
   } catch (e) {}
@@ -678,7 +686,8 @@ function sampleLight() {
     if (now - lumT0 < 2500) baseLum = Math.max(baseLum, lum);           // calibração inicial
     else if (!autoHidden && lum > baseLum * .6) baseLum = baseLum * .99 + lum * .01;
     const pitchUp = cam.pitch / D2R;
-    const dark = lum < Math.max(16, baseLum * .38) || topLum < baseLum * .3 || (pitchUp > 50 && lum < baseLum * .6);
+    const handNear = hand.seen && now - hand.lastSeen < 700;   // a mão na frente escurece a imagem
+    const dark = !handNear && (lum < Math.max(16, baseLum * .38) || topLum < baseLum * .3 || (pitchUp > 50 && lum < baseLum * .6)) ;
     hideVotes = clamp(hideVotes + (dark ? 1 : -1), 0, 3);
     if (hideVotes >= 3) autoHidden = true; else if (hideVotes === 0) autoHidden = false;
   } catch (e) {}
@@ -688,7 +697,7 @@ setInterval(sampleLight, 200);
 /* ---------- estado do jogo ---------- */
 let zombies = [], parts = [], hp = 100, score = 0, wave = 0, kills = 0, ammo = 8, MAXAMMO = 8;
 let reloading = 0, toSpawn = 0, spawnT = 0, waveBreak = 0, running = false, paused = false;
-let manualHide = false, hidden = false, eyeH = 1.5, flash = 0, kick = 0, hurtT = 0, msgT = 0, uid = 0;
+let manualHide = false, hideLeft = 6, hideCool = 0, exposedT = 0, waveTimer = 0, hidden = false, eyeH = 1.5, flash = 0, kick = 0, hurtT = 0, msgT = 0, uid = 0;
 
 function setScan(t) { $('scan').textContent = t; }
 function say(big, small = '', secs = 2) {
@@ -727,15 +736,17 @@ function spawn() {
 function startGame() {
   for (const z of zombies) zRemove(z);
   zombies = []; parts = []; hp = 100; score = 0; wave = 0; kills = 0; ammo = MAXAMMO; reloading = 0;
-  running = true; waveBreak = 0;
+  running = true; waveBreak = 0; toSpawn = 0;
+  manualHide = false; hideLeft = 6; hideCool = 0; exposedT = 0; shells = []; smoke = []; flash = 0; kick = 0; hurtT = 0;
+  P0.x = P.x; P0.y = P.y;
   aimX = CX; aimY = CY; handChip();
   $('over').style.display = 'none'; $('hud').style.display = 'flex';
-  setTimeout(nextWave, 1200);
+  clearTimeout(waveTimer); waveTimer = setTimeout(nextWave, 1200);
   hud();
 }
 
 function gameOver() {
-  running = false;
+  running = false; clearTimeout(waveTimer);
   $('final').textContent = score;
   $('finalinfo').textContent = `Onda ${wave} · ${kills} zumbi${kills === 1 ? '' : 's'} abatido${kills === 1 ? '' : 's'}`;
   $('over').style.display = 'flex';
@@ -749,6 +760,7 @@ function shoot() {
   if (reloading > 0) return;
   if (ammo <= 0) { sfx.empty(); doReload(); return; }
   ammo--; flash = .08; kick = 1; sfx.shot(); buzz(15);
+  if (manualHide || autoHidden) { exposedT = 2; }   // o barulho do tiro denuncia onde você está
   shells.push({ x: muzzle.ex || CX + 40, y: muzzle.ey || H - 150, vx: rand(180, 320), vy: rand(-520, -380), rot: 0, vr: rand(12, 22), life: 1.2 });
   for (let i = 0; i < 4; i++) smoke.push({ x: muzzle.x, y: muzzle.y, vx: rand(-20, 20), vy: rand(-60, -30), r: rand(5, 10), life: rand(.6, 1.1) });
   // ponto de mira convertido para o mundo (desfaz a rotação lateral do celular)
@@ -792,20 +804,22 @@ function proj(yaw, el) {
 /* ---------- zumbis 3D (three.js) ---------- */
 const L3 = { ready: false, T: null, SU: null, r: null, scene: null, camera: null, model: null, floor: null, drawn: false, last: performance.now() };
 async function load3D() {
+  if (L3.loading) return; L3.loading = true;
   try {
     const T = await import('three');
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
     L3.SU = await import('three/addons/utils/SkeletonUtils.js'); L3.T = T;
     const r = new T.WebGLRenderer({ alpha: true, antialias: true });
     r.setPixelRatio(Math.min(1.5, devicePixelRatio || 1)); r.outputColorSpace = T.SRGBColorSpace; r.setClearColor(0, 0); r.localClippingEnabled = true;
-    L3.r = r; L3.scene = new T.Scene();
+    L3.r = r; L3.base = true; buildGun3D();   // a pistola só precisa do three.js, não do zumbi
+    L3.scene = new T.Scene();
     L3.camera = new T.PerspectiveCamera(50, 1, .05, 80); L3.camera.rotation.order = 'YXZ';
     L3.scene.add(new T.HemisphereLight(0xdfe8ff, 0x2a2a30, 1.7));
     const d = new T.DirectionalLight(0xffffff, 2); d.position.set(1.5, 3, 2); L3.scene.add(d);
     L3.floor = new T.Plane(new T.Vector3(0, 1, 0), 1.5);   // nada aparece abaixo do chão (zumbi saindo da terra)
     const g = await new Promise((res, rej) => new GLTFLoader().load('models/Soldier.glb', res, undefined, rej));
     const box = new T.Box3().setFromObject(g.scene); g.unit = 1 / (box.max.y - box.min.y || 1); g.minY = box.min.y;
-    L3.model = g; L3.ready = true; buildGun3D();
+    L3.model = g; L3.ready = true;
     for (const z of zombies) if (!z.actor && z.state !== 'die') z.actor = zActor();
   } catch (e) { L3.ready = false; }
 }
@@ -870,7 +884,7 @@ function flashTex(T) {
   return new T.CanvasTexture(c);
 }
 async function buildGun3D() {
-  if (G3.ready || G3.building || !L3.ready) return; G3.building = true;
+  if (G3.ready || G3.building || !L3.base) return; G3.building = true;
   try {
     const T = L3.T;
     const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js');
@@ -930,7 +944,7 @@ async function buildGun3D() {
   G3.building = false;
 }
 function gun3D(t, now) {
-  if (!G3.ready) { if (L3.ready && !G3.failed) buildGun3D(); return false; }
+  if (!G3.ready) { if (L3.base && !G3.failed) buildGun3D(); return false; }
   const T = L3.T, r = L3.r, cm = G3.cam, gun = G3.gun;
   const dyaw = wrap(cam.yaw - pYaw), dp = cam.pitch - pPitch; pYaw = cam.yaw; pPitch = cam.pitch;
   swayX += (clamp(-dyaw * 8, -.6, .6) - swayX) * .12; swayY += (clamp(dp * 8, -.5, .5) - swayY) * .12;
@@ -983,7 +997,7 @@ function drawZombie(z, t) {
   const alpha = clamp(1.35 - z.dist / 8, .35, 1) * (1 - dieK * .6);
   if (z.actor && L3.ready) {   // zumbi 3D: aqui só a caixa de acerto e o "?"
     if (z.state === 'search') { ctx.save(); ctx.fillStyle = '#9fd3ff'; ctx.font = `800 ${Math.max(14, 22 * u)}px Rubik,sans-serif`; ctx.textAlign = 'center'; ctx.fillText('?', x, fy - 108 * u + Math.sin(t * 4) * 3); ctx.restore(); }
-    if (z.state !== 'die' && rise > .5) { const top = fy - h * rise; z.box = { x0: x - 26 * u, x1: x + 26 * u, y0: top, y1: fy, head: fy - 80 * u }; } else z.box = null;
+    if (z.state !== 'die' && rise > .5) { const top = fy - h * rise; z.box = { x0: x - 16 * u, x1: x + 16 * u, y0: top, y1: fy, head: fy - 85 * u }; } else z.box = null;
     return;
   }
 
@@ -1093,8 +1107,14 @@ function frame(now) {
   cam.pitch += (cam.tpitch - cam.pitch) * k;
   cam.roll += wrap(cam.troll - cam.roll) * k;
 
-  hidden = manualHide || autoHidden;
-  eyeH += ((hidden ? .35 : 1.5) - eyeH) * Math.min(1, dt * 4);
+  // botão Deitar dura no máximo 6 s, depois precisa esperar; atirar escondido denuncia você por 2 s
+  if (manualHide) { hideLeft -= dt; if (hideLeft <= 0) { manualHide = false; hideCool = 8; say('Te acharam!', 'Espere para se deitar de novo', 1.5); hud(); } }
+  else { if (hideCool > 0) hideCool -= dt; hideLeft = Math.min(6, hideLeft + dt * .5); }
+  exposedT = Math.max(0, exposedT - dt);
+  const was = hidden;
+  hidden = (manualHide || autoHidden) && exposedT <= 0;
+  if (was !== hidden && running) hud();
+  eyeH += ((autoHidden ? .35 : 1.5) - eyeH) * Math.min(1, dt * 4);   // só abaixa a câmera quando você está mesmo embaixo de algo
 
   if (running) update(dt, t);
   if (scanning) updateScan(now);
@@ -1112,7 +1132,6 @@ function frame(now) {
   // mundo, girado conforme a inclinação lateral do celular
   ctx.save();
   ctx.translate(CX, CY); ctx.rotate(-cam.roll); ctx.translate(-CX, -CY);
-  if (kick > 0) ctx.translate(0, kick * 10);
   relAll();
   if (!camOn) drawFakeRoom();
   if (camOn && scanning) drawFloorGrid(.55);
@@ -1260,7 +1279,10 @@ $('fire').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropa
 $('hunt').addEventListener('click', endScan);
 $('skipscan').addEventListener('click', endScan);
 $('reload').addEventListener('click', doReload);
-$('crouch').addEventListener('click', () => { manualHide = !manualHide; hud(); });
+$('crouch').addEventListener('click', () => {
+  if (!manualHide && hideCool > 0) { say('Ainda não', 'Espere ' + Math.ceil(hideCool) + ' s', 1); return; }
+  manualHide = !manualHide; hud();
+});
 
 async function begin(withCam) {
   initAudio();
@@ -1289,13 +1311,13 @@ async function begin(withCam) {
 }
 $('go').addEventListener('click', () => begin(true));
 $('nocam').addEventListener('click', () => begin(false));
-$('again').addEventListener('click', () => { initAudio(); startGame(); });
+$('again').addEventListener('click', () => { if (running) return; initAudio(); startGame(); });
 document.addEventListener('visibilitychange', () => { paused = document.hidden; });
 
 requestAnimationFrame(frame);
 
 /* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
-const VERSION = '9';
+const VERSION = '10';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
   const m = txt.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
