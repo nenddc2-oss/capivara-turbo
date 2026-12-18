@@ -236,7 +236,12 @@ const NAMES = { bed: 'cama', couch: 'sofá', chair: 'cadeira', 'dining table': '
   keyboard: 'teclado', mouse: 'mouse', vase: 'vaso', person: 'pessoa', bench: 'banco', sink: 'pia', microwave: 'micro-ondas' };
 const SPAWNERS = new Set(['bed', 'couch', 'chair', 'dining table', 'tv', 'refrigerator', 'suitcase', 'potted plant', 'toilet', 'bench']);
 let model = null, detBusy = false, lastDet = [], lastDetT = 0;
-const objs = [];   // objetos do quarto em coordenadas do mundo: {key,label,yaw,dist,seen,fake}
+const objs = [];   // objetos do quarto: posição no mundo (wx, wy) em metros
+const P = { x: 0, y: 0 };  // sua posição no quarto, estimada pelos móveis
+let locT = 0;
+function rel(o) { const dx = o.wx - P.x, dy = o.wy - P.y; o.dist = Math.max(.3, Math.hypot(dx, dy)); o.yaw = Math.atan2(dx, dy); }
+function toWorld(o) { o.wx = P.x + o.dist * Math.sin(o.yaw); o.wy = P.y + o.dist * Math.cos(o.yaw); }
+function relAll() { for (const o of objs) rel(o); for (const z of zombies) rel(z); }
 
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
@@ -258,7 +263,7 @@ function videoMap() {
 let detLast = 0;
 async function detect() {
   if (!model || detBusy || !camOn || video.readyState < 2 || paused) return;
-  if (!scanning && performance.now() - detLast < 800) return;   // no escaneamento detecta mais rápido
+  if (!scanning && performance.now() - detLast < 500) return;   // no escaneamento detecta mais rápido
   detLast = performance.now();
   detBusy = true;
   try {
@@ -267,19 +272,54 @@ async function detect() {
     lastDet = preds.map(p => ({ label: p.class, score: p.score,
       x: ox + p.bbox[0] * sc, y: oy + p.bbox[1] * sc, w: p.bbox[2] * sc, h: p.bbox[3] * sc }));
     lastDetT = performance.now();
+    relAll();
+    let ex = 0, ey = 0, en = 0;
     for (const d of lastDet) {
       if (d.label === 'person') continue;
-      const cxs = d.x + d.w / 2, by = Math.min(d.y + d.h, H);
+      const cxs = d.x + d.w / 2, by = d.y + d.h;
       const yaw = wrap(cam.yaw + Math.atan((cxs - CX) / F));
       const el = Math.atan((CY - by) / F) + cam.pitch;       // ângulo da base do objeto
-      const dist = el < -0.04 ? clamp(eyeH / Math.tan(-el), 0.7, 6) : 3.5;  // distância pelo chão
-      const near = objs.find(o => o.label === d.label && Math.abs(wrap(o.yaw - yaw)) < 0.3);
-      if (near) { near.yaw = wrap(near.yaw + wrap(yaw - near.yaw) * .4); near.dist += (dist - near.dist) * .4; near.seen = performance.now(); }
-      else objs.push({ label: d.label, yaw, dist, seen: performance.now(), spawn: SPAWNERS.has(d.label) });
+      const floorOk = el < -0.04 && by < H * .97;             // a base aparece encostando no chão
+      const floorDist = floorOk ? clamp(eyeH / Math.tan(-el), 0.6, 8) : 0;
+      const ang = d.h / F;                                    // tamanho aparente
+      const sizeOk = d.y > 4 && by < H * .97;
+      const near = objs.find(o => !o.fake && o.label === d.label && Math.abs(wrap(o.yaw - yaw)) < 0.35);
+      if (near) {
+        // distância medida agora: pelo chão e pelo tamanho (fica menor quando você se afasta)
+        let m = 0, k = 0;
+        if (floorOk) { m += floorDist; k++; }
+        if (sizeOk && near.ang0) { m += clamp(near.r0 * near.ang0 / ang, 0.6, 8); k++; }
+        near.seen = performance.now();
+        if (!k) continue;
+        const r = m / k;
+        if (scanning || !near.reliable) {
+          // ainda mapeando: ajusta a posição do móvel
+          const tx = P.x + r * Math.sin(yaw), ty = P.y + r * Math.cos(yaw);
+          near.wx += (tx - near.wx) * .4; near.wy += (ty - near.wy) * .4;
+          if (floorOk && sizeOk) { near.ang0 = ang; near.r0 = floorDist; near.reliable = true; }
+        } else {
+          // jogando: o móvel fica parado, então quem se mexeu foi você
+          ex += near.wx - r * Math.sin(yaw); ey += near.wy - r * Math.cos(yaw); en++;
+        }
+      } else {
+        const r = floorOk ? floorDist : 3.5;
+        objs.push({ label: d.label, wx: P.x + r * Math.sin(yaw), wy: P.y + r * Math.cos(yaw), yaw, dist: r,
+          ang0: floorOk && sizeOk ? ang : 0, r0: floorDist, reliable: floorOk && sizeOk,
+          seen: performance.now(), spawn: SPAWNERS.has(d.label) });
+      }
+    }
+    if (en && running) {
+      let sx = ex / en - P.x, sy = ey / en - P.y; const sl = Math.hypot(sx, sy);
+      if (sl > .7) { sx *= .7 / sl; sy *= .7 / sl; }
+      P.x += sx * .55; P.y += sy * .55;
+      locT = performance.now();
     }
     while (objs.length > 24) objs.shift();
     const n = objs.filter(o => o.spawn).length;
-    setScan(n ? `${n} esconderijo${n > 1 ? 's' : ''} de zumbi` : 'Escaneando quarto…');
+    if (running) setScan(performance.now() - locT < 3000
+      ? 'Rastreando · andou ' + Math.hypot(P.x, P.y).toFixed(1).replace('.', ',') + ' m'
+      : 'Mostre um móvel para eu te rastrear');
+    else setScan(n ? `${n} esconderijo${n > 1 ? 's' : ''} de zumbi` : 'Escaneando quarto…');
   } catch (e) {}
   detBusy = false;
 }
@@ -607,7 +647,7 @@ function spawn() {
   let yaw, dist;
   if (src) { yaw = wrap(src.yaw + rand(-.12, .12)); dist = clamp(src.dist + .4, 1.8, 7); }
   else { yaw = wrap(cam.yaw + rand(-2.4, 2.4)); dist = rand(4, 7); }
-  zombies.push({ id: uid++, yaw, dist, hp: 3, state: 'rise', rise: 0, t: 0, atk: .8, flash: 0,
+  zombies.push({ id: uid++, yaw, dist, wx: P.x + dist * Math.sin(yaw), wy: P.y + dist * Math.cos(yaw), hp: 3, state: 'rise', rise: 0, t: 0, atk: .8, flash: 0,
     speed: .32 + wave * .05 + rand(0, .15), phase: rand(0, TAU), from: src ? NAMES[src.label] || src.label : null, groanT: rand(1, 4) });
   groan(.25, Math.sin(wrap(yaw - cam.yaw)));
 }
@@ -646,7 +686,7 @@ function shoot() {
     const b = z.box;
     if (wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1) {
       const head = wy < b.head;
-      z.hp -= head ? 99 : 1; z.flash = .12; z.dist += .15;
+      z.hp -= head ? 99 : 1; z.flash = .12; z.dist += .15; toWorld(z);
       blood(aimX, aimY, head ? 26 : 12);
       sfx.hit();
       if (z.hp <= 0) {
@@ -815,6 +855,7 @@ function frame(now) {
   ctx.save();
   ctx.translate(CX, CY); ctx.rotate(-cam.roll); ctx.translate(-CX, -CY);
   if (kick > 0) ctx.translate(0, kick * 10);
+  relAll();
   if (!camOn) drawFakeRoom();
   if (camOn && scanning) drawFloorGrid(.55);
 
@@ -909,6 +950,7 @@ function update(dt, t) {
     if (spawnT <= 0) { spawn(); toSpawn--; spawnT = rand(2.2, 4) / (1 + wave * .12); }
   }
 
+  relAll();
   for (const z of zombies) {
     z.t += dt; z.flash = Math.max(0, z.flash - dt);
     const pan = Math.sin(wrap(z.yaw - cam.yaw));
@@ -925,6 +967,7 @@ function update(dt, t) {
         break;
       case 'attack':
         if (hidden) { z.state = 'search'; break; }
+        if (z.dist > 1.3) { z.state = 'walk'; break; }   // você recuou: ele volta a andar
         z.atk -= dt;
         if (z.atk <= 0) {
           z.atk = 1.1;
@@ -942,6 +985,7 @@ function update(dt, t) {
         break;
     }
   }
+  for (const z of zombies) toWorld(z);
   zombies = zombies.filter(z => !(z.state === 'die' && z.t > 1.1));
 
   if (wave > 0 && toSpawn === 0 && zombies.length === 0 && running) {
@@ -979,7 +1023,7 @@ async function begin(withCam) {
     video.style.display = 'none';
     setScan(gyro ? 'Modo teste' : 'Modo teste · arraste para olhar');
     const fake = [['bed', 0, 3.2, 1.9, .6, '#3d3247'], ['chair', 1.6, 2.6, .5, .9, '#4b3a2a'], ['couch', -1.8, 3.8, 1.8, .85, '#2f3f3a'], ['dining table', 3.0, 3, 1.2, .75, '#4a3526']];
-    for (const [label, yaw, dist, w, h, color] of fake) objs.push({ label, yaw, dist, w, h, color, seen: Infinity, spawn: true, fake: true });
+    for (const [label, yaw, dist, w, h, color] of fake) objs.push({ label, yaw, dist, wx: dist * Math.sin(yaw), wy: dist * Math.cos(yaw), w, h, color, seen: Infinity, spawn: true, fake: true });
     startGame();
   } else enterScan();
 }
@@ -991,7 +1035,7 @@ document.addEventListener('visibilitychange', () => { paused = document.hidden; 
 requestAnimationFrame(frame);
 
 /* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
-const VERSION = '5';
+const VERSION = '6';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
   const m = txt.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
