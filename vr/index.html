@@ -425,6 +425,7 @@ function hitAt(x, y) {
   if (p.y > BOT + .015 && p.y < BOT + .04 && Math.abs(p.x) < .08) return { kind: 'btn', id: 'move' };
   if (Math.abs(p.x) > .5 || p.y < TOP || p.y > BOT) return null;
   if (yt.view === 'kbd') { for (const k of keyRects()) if (inR(p, k)) return { kind: 'key', k: k.k }; return { kind: 'none' }; }
+  if (yt.view === 'launch') { for (const r of launchRects()) if (inR(p, r)) return { kind: 'launch', id: r.id }; return { kind: 'none' }; }
   if (yt.view === 'games') { for (const g of gameRects()) if (inR(p, g)) return { kind: 'game', id: g.id }; return { kind: 'none' }; }
   if (yt.view === 'cfg') { for (const r of cfgRects()) if (inR(p, r)) return { kind: 'cfg', id: r.id }; return { kind: 'none' }; }
   if (yt.view === 'player') return { kind: 'btn', id: 'play' };
@@ -441,6 +442,7 @@ const maxScroll = () => Math.max(0, Math.ceil(yt.items.length / GRID.cols) * cel
 function click(h) {
   if (!h || h.kind === 'none') return;
   beep();
+  if (h.kind === 'launch') { yt.view = h.id === 'yt' ? 'home' : 'games'; return; }
   if (h.kind === 'mini') { miniClick(h); return; }
   if (h.kind === 'game') { yt.view = 'home'; miniStart(h.id); return; }
   if (h.kind === 'rol') { rolAction(h.id); return; }
@@ -468,7 +470,7 @@ function click(h) {
 }
 function action(id) {
   const p = players[0];
-  if (id === 'home') { each(q => q.pauseVideo()); yt.view = 'home'; if (!yt.items.length || yt.error) loadHome(yt.query.trim()); return; }
+  if (id === 'home') { each(q => q.pauseVideo()); yt.view = 'launch'; if (mini.on) miniStop(); if (scare.on) scareStop(); if (rol.on) rolStop(); if (!yt.items.length || yt.error) loadHome(yt.query.trim()); return; }
   if (id === 'up') { yt.scroll = clamp(yt.scroll - cellH * 1.5, 0, maxScroll()); return; }
   if (id === 'down') { yt.scroll = clamp(yt.scroll + cellH * 1.5, 0, maxScroll()); return; }
   if (id === 'cfg') { yt.view = yt.view === 'cfg' ? 'home' : 'cfg'; return; }
@@ -735,6 +737,7 @@ function drawScreen(c, fr, cursorP, now) {
     }
     if (yt.view === 'cfg') drawCfg(c, s, cursorP);
     if (yt.view === 'games') drawGames(c, s, cursorP);
+    if (yt.view === 'launch') drawLaunch(c, s, cursorP);
     // teclado
     if (yt.view === 'kbd') {
       c.fillStyle = 'rgba(20,20,20,.97)'; rr(c, -.48, TOP + .085, .96, HN - .1, .02); c.fill();
@@ -1280,6 +1283,28 @@ function drawMini(c, eye, now) {
   }
   c.restore();
 }
+
+/* escolher: YouTube ou Jogos */
+function launchRects() { return [{ id: 'yt', x: -.46, y: TOP + .1, w: .44, h: HN - .16 }, { id: 'games', x: .02, y: TOP + .1, w: .44, h: HN - .16 }]; }
+function drawLaunch(c, s, cursorP) {
+  c.fillStyle = 'rgba(14,16,20,.98)'; rr(c, -.49, TOP + .005, .98, HN - .01, .025); c.fill();
+  txt(c, s, 'O que você quer fazer?', 0, TOP + .055, .03, '#fff', 800, 'center');
+  for (const r of launchRects()) {
+    const on = cursorP && inR(cursorP, r), yt2 = r.id === 'yt', cx = r.x + r.w / 2, cy = r.y + r.h * .42;
+    c.fillStyle = on ? (yt2 ? '#ff0033' : '#3ee6ff') : '#1f2228'; rr(c, r.x, r.y, r.w, r.h, .03); c.fill();
+    c.strokeStyle = yt2 ? '#ff0033' : '#3ee6ff'; c.lineWidth = 3 / s; c.stroke();
+    if (yt2) {
+      c.fillStyle = on ? '#fff' : '#ff0033'; rr(c, cx - .09, cy - .06, .18, .12, .03); c.fill();
+      c.fillStyle = on ? '#ff0033' : '#fff'; c.beginPath(); c.moveTo(cx - .025, cy - .035); c.lineTo(cx - .025, cy + .035); c.lineTo(cx + .04, cy); c.closePath(); c.fill();
+    } else {
+      c.fillStyle = on ? '#002' : '#3ee6ff'; rr(c, cx - .11, cy - .055, .22, .11, .05); c.fill();
+      c.fillStyle = on ? '#3ee6ff' : '#1f2228'; c.fillRect(cx - .07, cy - .008, .05, .016); c.fillRect(cx - .053, cy - .025, .016, .05);
+      c.beginPath(); c.arc(cx + .05, cy - .015, .012, 0, TAU); c.arc(cx + .075, cy + .012, .012, 0, TAU); c.fill();
+    }
+    txt(c, s, yt2 ? 'YouTube' : 'Jogos', cx, r.y + r.h * .78, .04, on ? (yt2 ? '#fff' : '#002') : '#fff', 800, 'center');
+    txt(c, s, yt2 ? 'vídeos em alta e pesquisa' : '10 jogos no seu quarto', cx, r.y + r.h * .9, .018, on ? (yt2 ? '#ffe' : '#033') : '#9ab', 500, 'center');
+  }
+}
 /* lista de jogos dentro da tela */
 function gameRects() { return GAMES.map(([id, name, desc], i) => ({ id, name, desc, x: -.47 + (i % 2) * .48, y: TOP + .08 + Math.floor(i / 2) * .102, w: .46, h: .09 })); }
 function drawGames(c, s, cursorP) {
@@ -1348,7 +1373,7 @@ function frame(now) {
       tv.yaw = cam.yaw; tv.pitch = cam.pitch;
       if (app.prog >= app.need) {
         app.phase = 'use'; beep(660); setTimeout(() => beep(990), 120); rememberWall();
-        toast('Tela grudada! Faça pinça para escolher um vídeo');
+        yt.view = 'launch'; toast('Tela grudada! Escolha: YouTube ou Jogos');
         if (!yt.items.length && !yt.loading) loadHome('');
       }
     }
@@ -1471,7 +1496,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '15';
+const VERSION = '16';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
