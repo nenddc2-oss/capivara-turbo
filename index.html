@@ -825,6 +825,13 @@ $('again').addEventListener('click', () => { initAudio(); startGame(); });
 document.addEventListener('visibilitychange', () => { paused = document.hidden; });
 
 requestAnimationFrame(frame);
+
+/* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
+const VERSION = '4';
+fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
+  const m = txt.match(/const VERSION = '(\d+)'/);
+  if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
+}).catch(() => {});
 }
 </script>
 </body>
