@@ -33,9 +33,24 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 #cross::after{top:22px;left:0;height:2px;width:46px}
 #cross i{position:absolute;inset:13px;border:2px solid var(--blood);border-radius:50%}
 #bottom{margin-top:auto;display:flex;align-items:flex-end;gap:10px}
-#ammo{font:800 30px Rubik,sans-serif;text-shadow:0 2px 0 #000}
+#ammo{font:800 30px Rubik,sans-serif;text-shadow:0 2px 0 #000;margin-bottom:6px}
 #ammo span{font-size:16px;opacity:.7}
 #bottom .grow{flex:1}
+#fire{pointer-events:auto;width:92px;height:92px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff5a5f,#a3121a);border:4px solid #fff6;font-weight:800;font-size:14px;letter-spacing:.5px;box-shadow:0 5px 0 #5c070c,0 0 20px #0008;touch-action:none}
+#fire:active{transform:translateY(4px);box-shadow:0 1px 0 #5c070c}
+.col{display:flex;flex-direction:column;gap:8px}
+#scanui{position:fixed;inset:0;z-index:3;display:none;flex-direction:column;align-items:center;pointer-events:none;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 18px);text-align:center}
+#scanui .stitle{font:800 22px Rubik,sans-serif;color:var(--toxic);text-shadow:0 2px 6px #000}
+#scanui .ssub{font-size:14px;color:#eee;text-shadow:0 1px 4px #000;max-width:320px;margin:4px 0 10px}
+#ring{width:118px;height:118px;filter:drop-shadow(0 2px 6px #000)}
+#ring path{fill:#ffffff26}
+#ring path.on{fill:var(--toxic)}
+#ring text{fill:#fff;font:800 22px Rubik,sans-serif;text-anchor:middle;dominant-baseline:central}
+#found{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:460px;margin-bottom:12px}
+#found span{background:#000b;border:1px solid #fff3;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600}
+#found span.sp{border-color:var(--toxic);color:var(--toxic)}
+#scanui button{pointer-events:auto}
+#scanui .big:disabled{opacity:.45;box-shadow:none}
 .btn{pointer-events:auto;min-height:52px;padding:0 18px;border-radius:14px;background:#000b;border:2px solid #fff4;font-weight:800;font-size:15px}
 .btn.on{background:var(--toxic);color:#10240a;border-color:var(--toxic)}
 #vig{position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,0,0,.85));opacity:0;transition:opacity .25s}
@@ -73,11 +88,19 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
   <div id="msg"></div>
   <div id="cross"><i></i></div>
   <div id="bottom">
-    <div id="ammo">8<span> / 8</span></div>
+    <div><div id="ammo">8<span> / 8</span></div><button id="fire">ATIRAR</button></div>
     <div class="grow"></div>
-    <button class="btn" id="crouch">Deitar</button>
-    <button class="btn" id="reload">Recarregar</button>
+    <div class="col"><button class="btn" id="reload">Recarregar</button><button class="btn" id="crouch">Deitar</button></div>
   </div>
+</div>
+
+<div id="scanui">
+  <div class="stitle">Escaneando seu quarto</div>
+  <div class="ssub" id="ssub">Gire devagar em volta de você mostrando a cama, os móveis e o chão</div>
+  <svg id="ring" viewBox="-60 -60 120 120"></svg>
+  <div id="found"></div>
+  <button class="big" id="hunt" disabled>Começar caçada</button>
+  <button class="ghost" id="skipscan">Pular escaneamento</button>
 </div>
 
 <div class="screen" id="start">
@@ -86,7 +109,8 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
   <ul>
     <li><b>Aponte a câmera</b> pelo quarto: o jogo reconhece cama, sofá, cadeira, mesa, TV e mede a distância pelo chão.</li>
     <li>Os zumbis <b>saem de trás dos seus móveis</b> e andam pelo chão até você.</li>
-    <li><b>Mire mexendo o celular</b> e toque na tela para atirar. Tiro na cabeça mata na hora.</li>
+    <li>Antes de jogar, <b>escaneie o quarto todo</b> girando em volta: o anel mostra quanto já foi coberto.</li>
+    <li><b>Mire mexendo o celular</b> e aperte o gatilho vermelho, ou toque na tela. Tiro na cabeça mata na hora.</li>
     <li><b>Deite e se esconda</b> embaixo da cama ou da mesa com o celular: quando fica escuro, eles perdem você e não conseguem te atacar.</li>
     <li>Setas vermelhas na borda mostram zumbi fora da tela. Use fone para ouvir de que lado vêm.</li>
   </ul>
@@ -229,8 +253,11 @@ function videoMap() {
   const sc = Math.max(W / vw, H / vh);
   return { sc, ox: (W - vw * sc) / 2, oy: (H - vh * sc) / 2 };
 }
+let detLast = 0;
 async function detect() {
   if (!model || detBusy || !camOn || video.readyState < 2 || paused) return;
+  if (!scanning && performance.now() - detLast < 800) return;   // no escaneamento detecta mais rápido
+  detLast = performance.now();
   detBusy = true;
   try {
     const preds = await model.detect(video, 10, 0.45);
@@ -254,7 +281,120 @@ async function detect() {
   } catch (e) {}
   detBusy = false;
 }
-setInterval(detect, 800);
+setInterval(detect, 350);
+
+/* ---------- fase de escaneamento do quarto ---------- */
+let scanning = false, scanT0 = 0, scanUiT = 0;
+const covered = new Array(36).fill(false);
+function buildRing() {
+  let s = '';
+  for (let i = 0; i < 36; i++) {
+    const a0 = (i * 10 - 90 + 1) * D2R, a1 = ((i + 1) * 10 - 90 - 1) * D2R;
+    const p = (r, a) => (r * Math.cos(a)).toFixed(2) + ' ' + (r * Math.sin(a)).toFixed(2);
+    s += `<path id="sg${i}" d="M${p(56, a0)} A56 56 0 0 1 ${p(56, a1)} L${p(40, a1)} A40 40 0 0 0 ${p(40, a0)} Z"/>`;
+  }
+  $('ring').innerHTML = s + '<text id="pct">0%</text>';
+}
+function enterScan() {
+  scanning = true; scanT0 = performance.now(); covered.fill(false);
+  buildRing();
+  $('hud').style.display = 'none';
+  $('scanui').style.display = 'flex';
+}
+function updateScan(now) {
+  const half = Math.atan(W / 2 / F) * .8;
+  for (let i = 0; i < 36; i++) {
+    const a = (i + .5) * 10 * D2R - Math.PI;
+    if (Math.abs(wrap(a - cam.yaw)) < half) covered[i] = true;
+  }
+  if (now - scanUiT < 250) return;
+  scanUiT = now;
+  // o anel gira junto com você: o topo é para onde a câmera aponta
+  for (let i = 0; i < 36; i++) $('sg' + i).setAttribute('class', covered[i] ? 'on' : '');
+  $('ring').style.transform = `rotate(${(-cam.yaw - Math.PI) / D2R}deg)`;
+  $('pct').setAttribute('transform', `rotate(${(cam.yaw + Math.PI) / D2R})`);
+  const pct = Math.round(covered.filter(Boolean).length / 36 * 100);
+  $('pct').textContent = pct + '%';
+  const counts = {};
+  for (const o of objs) if (o.label !== 'person') counts[o.label] = (counts[o.label] || 0) + 1;
+  $('found').innerHTML = Object.keys(counts).length
+    ? Object.entries(counts).map(([l, n]) => `<span class="${SPAWNERS.has(l) ? 'sp' : ''}">${NAMES[l] || l}${n > 1 ? ' ×' + n : ''}</span>`).join('')
+    : '<span>Procurando móveis…</span>';
+  const secs = (now - scanT0) / 1000, sp = objs.filter(o => o.spawn).length;
+  const ready = pct >= 60 || (secs > 10 && sp > 0) || secs > 25;
+  $('hunt').disabled = !ready;
+  $('ssub').textContent = !model ? 'Carregando o detector de móveis…'
+    : pct < 60 ? 'Gire devagar em volta de você mostrando a cama, os móveis e o chão'
+    : sp ? `Quarto mapeado: ${sp} lugar${sp > 1 ? 'es' : ''} onde zumbis podem se esconder` : 'Mostre de perto a cama, o sofá ou a mesa';
+}
+function endScan() {
+  scanning = false;
+  $('scanui').style.display = 'none';
+  startGame();
+}
+
+/* chão detectado: pontos no piso em volta de você */
+function drawFloorGrid(a) {
+  ctx.fillStyle = `rgba(155,225,93,${a})`;
+  for (let d = 1; d <= 4.5; d += .5) {
+    const el = -Math.atan(eyeH / d);
+    for (let k = 0; k < 72; k++) {
+      const p = proj(k * 5 * D2R - Math.PI, el);
+      if (p) { ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, 3 / d), 0, TAU); ctx.fill(); }
+    }
+  }
+}
+
+/* ---------- arma em primeira pessoa ---------- */
+let swayX = 0, swayY = 0, pYaw = 0, pPitch = 0;
+function drawGun(t) {
+  const s = Math.min(W, H) / 390;
+  const dyaw = wrap(cam.yaw - pYaw), dp = cam.pitch - pPitch; pYaw = cam.yaw; pPitch = cam.pitch;
+  swayX += (clamp(-dyaw * F * .8, -45, 45) - swayX) * .15;
+  swayY += (clamp(dp * F * .8, -35, 35) - swayY) * .15;
+  const bob = Math.sin(t * 2.2) * 3 * s;
+  const rl = reloading > 0 ? Math.sin(clamp((1.3 - reloading) / 1.3, 0, 1) * Math.PI) : 0;
+  const gx = CX + 12 * s + swayX, gy = H - 56 * s + bob + swayY + kick * 28 * s + rl * 160 * s;
+  ctx.save();
+  ctx.translate(gx, gy); ctx.rotate(-.06 - kick * .28 + rl * .8); ctx.scale(s, s);
+  // manga e braço
+  ctx.fillStyle = '#1b2430';
+  ctx.beginPath(); ctx.moveTo(-14, 260); ctx.lineTo(90, 260); ctx.lineTo(46, 34); ctx.lineTo(-30, 34); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#263241'; ctx.fillRect(-32, 28, 80, 16);
+  // empunhadura
+  ctx.fillStyle = '#1e2024'; ctx.fillRect(-17, -44, 34, 76);
+  // ferrolho (visto de trás)
+  ctx.fillStyle = '#2c3038';
+  ctx.beginPath(); ctx.moveTo(-25, -40); ctx.lineTo(25, -40); ctx.lineTo(19, -196); ctx.lineTo(-19, -196); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#4b515b';
+  ctx.beginPath(); ctx.moveTo(-19, -196); ctx.lineTo(19, -196); ctx.lineTo(15, -206); ctx.lineTo(-15, -206); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#1a1c20'; ctx.lineWidth = 2;
+  for (let y = -62; y > -104; y -= 7) { ctx.beginPath(); ctx.moveTo(-22, y); ctx.lineTo(22, y); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(22, -46); ctx.lineTo(17, -192); ctx.stroke();
+  // miras traseira e frontal
+  ctx.fillStyle = '#121316';
+  ctx.fillRect(-19, -52, 13, 14); ctx.fillRect(6, -52, 13, 14);
+  ctx.fillStyle = '#e0262f'; ctx.fillRect(-2.5, -214, 5, 10);
+  // mão
+  ctx.fillStyle = '#c48a63';
+  ctx.beginPath(); ctx.ellipse(6, 14, 34, 30, -.2, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#b37a55';
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(-20, -4 + i * 13, 10, 7, 0, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#d29a74';
+  ctx.beginPath(); ctx.ellipse(-24, -34, 8, 17, .25, 0, TAU); ctx.fill();
+  // clarão do disparo
+  if (flash > 0) {
+    ctx.translate(0, -222);
+    const r = 46 + Math.random() * 22;
+    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, r);
+    g.addColorStop(0, '#fffbe0'); g.addColorStop(.35, 'rgba(255,200,60,.95)'); g.addColorStop(1, 'rgba(255,120,0,0)');
+    ctx.fillStyle = g; ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, rr = i % 2 ? r * .45 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
 
 /* ---------- luz: detectar quando você está embaixo de algo ---------- */
 const lc = document.createElement('canvas'); lc.width = 24; lc.height = 32;
@@ -325,8 +465,7 @@ function startGame() {
   zombies = []; parts = []; hp = 100; score = 0; wave = 0; kills = 0; ammo = MAXAMMO; reloading = 0;
   running = true; waveBreak = 0;
   $('over').style.display = 'none'; $('hud').style.display = 'flex';
-  setTimeout(nextWave, camOn ? 3500 : 800);
-  if (camOn) say('Escaneie o quarto', 'Gire devagar mostrando seus móveis', 3.2);
+  setTimeout(nextWave, 1200);
   hud();
 }
 
@@ -503,6 +642,7 @@ function frame(now) {
   eyeH += ((hidden ? .35 : 1.5) - eyeH) * Math.min(1, dt * 4);
 
   if (running) update(dt, t);
+  if (scanning) updateScan(now);
 
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -512,6 +652,7 @@ function frame(now) {
   ctx.translate(CX, CY); ctx.rotate(-cam.roll); ctx.translate(-CX, -CY);
   if (kick > 0) ctx.translate(0, kick * 10);
   if (!camOn) drawFakeRoom();
+  if (camOn && scanning) drawFloorGrid(.55);
 
   // marcadores dos objetos detectados
   ctx.font = '600 12px Rubik,sans-serif'; ctx.textAlign = 'center';
@@ -570,6 +711,17 @@ function frame(now) {
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
   }
   parts = parts.filter(p => p.life > 0);
+
+  // linha de varredura durante o escaneamento
+  if (scanning) {
+    const y = ((now / 1600) % 1) * H;
+    const g = ctx.createLinearGradient(0, y - 60, 0, y);
+    g.addColorStop(0, 'rgba(155,225,93,0)'); g.addColorStop(1, 'rgba(155,225,93,.35)');
+    ctx.fillStyle = g; ctx.fillRect(0, y - 60, W, 60);
+    ctx.fillStyle = '#9be15d'; ctx.fillRect(0, y, W, 2);
+  }
+
+  if (running) drawGun(t);
 
   // clarão do tiro
   if (flash > 0) {
@@ -636,6 +788,9 @@ function update(dt, t) {
 
 /* ---------- botões ---------- */
 for (const id of ['crouch', 'reload']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
+$('fire').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); shoot(); });
+$('hunt').addEventListener('click', endScan);
+$('skipscan').addEventListener('click', endScan);
 $('reload').addEventListener('click', doReload);
 $('crouch').addEventListener('click', () => { manualHide = !manualHide; hud(); });
 
@@ -661,8 +816,8 @@ async function begin(withCam) {
     setScan(gyro ? 'Modo teste' : 'Modo teste · arraste para olhar');
     const fake = [['bed', 0, 3.2, 1.9, .6, '#3d3247'], ['chair', 1.6, 2.6, .5, .9, '#4b3a2a'], ['couch', -1.8, 3.8, 1.8, .85, '#2f3f3a'], ['dining table', 3.0, 3, 1.2, .75, '#4a3526']];
     for (const [label, yaw, dist, w, h, color] of fake) objs.push({ label, yaw, dist, w, h, color, seen: Infinity, spawn: true, fake: true });
-  }
-  startGame();
+    startGame();
+  } else enterScan();
 }
 $('go').addEventListener('click', () => begin(true));
 $('nocam').addEventListener('click', () => begin(false));
