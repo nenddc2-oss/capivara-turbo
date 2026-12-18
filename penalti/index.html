@@ -252,7 +252,7 @@ function update(dt, now) {
   if (state === 'ready') {
     if (now < readyAt) setStatus('Prepare-se…');
     else if (mode === 'touch') setStatus('Arraste o dedo para cima para chutar', true);
-    else if (mode === 'ar') setStatus(motion.shake >= 4 ? 'Segure o celular firme' : 'Chute a bola!', motion.shake < 4);
+    else if (mode === 'ar') { const ok = onScreen(arBall()); setStatus(!ok ? 'Aponte a câmera para a bola' : motion.shake >= 4 ? 'Segure o celular firme' : 'Chute a bola!', ok && motion.shake < 4); }
     else setStatus(footOk(now) ? 'Pé detectado: CHUTE!' : (pose ? 'Fique de corpo inteiro na câmera, com os pés' : 'Carregando detector de corpo…'), footOk(now));
   }
 }
@@ -477,13 +477,17 @@ function drawPip() {
 const mc = document.createElement('canvas'); mc.width = 64; mc.height = 48;
 const mctx = mc.getContext('2d', { willReadFrequently: true });
 let mPrev = null, mPrev2 = null, mLast = 0;
-const motion = { frac: 0, glob: 0, cx: null, vx: 0, max: 0 }; window.__pm = motion;
+const motion = { frac: 0, glob: 0, cx: null, vx: 0, max: 0 }; window.__pm = motion; window.__pa = null;
 /* posição da bola e do gol na tela (você escolhe no ajuste; fica salvo) */
 const lay = { bx: .5, by: .7, br: .11, gx: .5, gy: .2, gw: .78 };
 try { Object.assign(lay, JSON.parse(localStorage.getItem('penalti-lay') || '{}')); } catch (e) {}
 function saveLay() { try { localStorage.setItem('penalti-lay', JSON.stringify(lay)); } catch (e) {} }
-function arBall() { return { x: lay.bx * W, y: lay.by * H, r: Math.min(W, H) * lay.br }; }
-function arGoal() { const gw = Math.min(W * lay.gw, 560), gh = gw * .34; return { gw, gh, gx: lay.gx * W - gw / 2, gy: lay.gy * H - gh / 2 }; }
+// depois do "Pronto", bola e gol ficam presos no chão: andam junto com a imagem da câmera
+const anchor = { x: 0, y: 0 }; window.__pa = anchor;
+const fixed = () => state !== 'setup';
+function arBall() { return { x: lay.bx * W + (fixed() ? anchor.x : 0), y: lay.by * H + (fixed() ? anchor.y : 0), r: Math.min(W, H) * lay.br }; }
+function arGoal() { const gw = Math.min(W * lay.gw, 560), gh = gw * .34; return { gw, gh, gx: lay.gx * W - gw / 2 + (fixed() ? anchor.x : 0), gy: lay.gy * H - gh / 2 + (fixed() ? anchor.y : 0) }; }
+function onScreen(b) { return b.x > b.r && b.x < W - b.r && b.y > b.r && b.y < H - b.r; }
 
 function updateMotion(now) {
   if (mode !== 'ar' || !camOn || video.readyState < 2 || now - mLast < 40) return;
@@ -491,12 +495,37 @@ function updateMotion(now) {
   let d; try { mctx.drawImage(video, 0, 0, 64, 48); d = mctx.getImageData(0, 0, 64, 48).data; } catch (e) { return; }
   const cur = new Uint8Array(3072);
   for (let i = 0, j = 0; i < 3072; i++, j += 4) cur[i] = d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11;
-  const prev = mPrev2; mPrev2 = mPrev; mPrev = cur;      // compara com 2 quadros atrás
-  if (!prev) return;
-  // área da bola na imagem da câmera
+  const last1 = mPrev, prev = mPrev2; mPrev2 = mPrev; mPrev = cur;      // compara com 2 quadros atrás
   const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh), ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
   const toC = (x, y) => [(x - ox) / sc / vw * 64, (y - oy) / sc / vh * 48];
+  // acompanha o chão: quanto a imagem andou desde o último quadro
+  if (last1 && state !== 'setup') {
+    const b0 = arBall(), [zx0, zy0] = toC(b0.x - b0.r * 1.6, b0.y - b0.r * 1.4), [zx1, zy1] = toC(b0.x + b0.r * 1.6, b0.y + b0.r * 1.2);
+    const R1 = 7, W1 = 2 * R1 + 1, sads = new Float64Array(W1 * W1);
+    let bst = Infinity, fx = 0, fy = 0;
+    for (let dy = -R1; dy <= R1; dy++) for (let dx = -R1; dx <= R1; dx++) {
+      let s2 = 0;
+      for (let y = R1; y < 48 - R1; y += 2) for (let x = R1; x < 64 - R1; x += 2) {
+        if (x >= zx0 && x <= zx1 && y >= zy0 && y <= zy1) continue;   // ignora o pé chutando
+        s2 += Math.abs(cur[y * 64 + x] - last1[(y + dy) * 64 + x + dx]);
+      }
+      sads[(dy + R1) * W1 + dx + R1] = s2;
+      if (s2 < bst) { bst = s2; fx = dx; fy = dy; }
+    }
+    const at = (x, y) => sads[(y + R1) * W1 + x + R1];
+    let sx1 = fx, sy1 = fy;
+    if (fx > -R1 && fx < R1) { const l = at(fx - 1, fy), r = at(fx + 1, fy), den = l - 2 * bst + r; if (den > 0) sx1 += .5 * (l - r) / den; }
+    if (fy > -R1 && fy < R1) { const u = at(fx, fy - 1), w = at(fx, fy + 1), den = u - 2 * bst + w; if (den > 0) sy1 += .5 * (u - w) / den; }
+    if (Math.abs(sx1) < .1) sx1 = 0;
+    if (Math.abs(sy1) < .1) sy1 = 0;
+    anchor.x -= sx1 * (vw / 64) * sc;
+    anchor.y -= sy1 * (vh / 48) * sc;
+    anchor.x = clamp(anchor.x, -W * 6, W * 6); anchor.y = clamp(anchor.y, -H * 6, H * 6);
+  }
+  if (!prev) return;
+  // área da bola na imagem da câmera
   const b = arBall();
+  if (!onScreen(b)) { motion.hits = 0; return; }       // bola fora da tela: não dá para chutar
   const [x0, y0] = toC(b.x - b.r * 1.6, b.y - b.r * 1.4), [x1, y1] = toC(b.x + b.r * 1.6, b.y + b.r * 1.2);
   const inZ = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   // 1) descobre quanto o celular tremeu (olhando fora da bola) e desconta
@@ -533,14 +562,14 @@ function updateMotion(now) {
 /* ---------- ajuste: arrastar a bola e o gol ---------- */
 let drag = null;
 function setupStart() {
-  state = 'setup'; hideBig();
+  state = 'setup'; hideBig(); anchor.x = anchor.y = 0;
   $('setup').style.display = 'flex'; $('adjust').style.display = 'none';
   setStatus('Arraste a bola e o gol para onde quiser', true);
 }
 function setupDone() {
   saveLay();
   $('setup').style.display = 'none'; $('adjust').style.display = 'block';
-  mPrev = mPrev2 = null; motion.hits = 0;
+  mPrev = mPrev2 = null; motion.hits = 0; anchor.x = anchor.y = 0;
   resetShot();
 }
 function setupDown(e) {
@@ -578,6 +607,16 @@ function drawBallAt(x, y, r, rot) {
 }
 function drawARReady(now, t) {
   const b = arBall(), live = now >= readyAt;
+  if (!onScreen(b)) {
+    // seta apontando para onde a bola ficou
+    const a = Math.atan2(b.y - H / 2, b.x - W / 2), ex = clamp(b.x, 40, W - 40), ey = clamp(b.y, 130, H - 90);
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-12, -16); ctx.lineTo(-12, 16); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.font = '800 15px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 4;
+    const tx = clamp(ex, 70, W - 70), ty = ey + (ey > H / 2 ? -30 : 40);
+    ctx.strokeText('a bola está aqui', tx, ty); ctx.fillText('a bola está aqui', tx, ty);
+  }
   // sombra e anel "chute aqui"
   ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(b.x, b.y + b.r * .9, b.r * 1.15, b.r * .3, 0, 0, TAU); ctx.fill();
   const pulse = 1 + Math.sin(t * 5) * .08;
@@ -716,7 +755,7 @@ for (const id of ['adjust', 'done', 'setup']) $(id).addEventListener('pointerdow
 $('swcam').addEventListener('pointerdown', e => e.stopPropagation());
 
 /* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
-const VERSION = '4';
+const VERSION = '5';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
   const m = txt.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
