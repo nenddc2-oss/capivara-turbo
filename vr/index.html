@@ -48,7 +48,7 @@ details summary{cursor:pointer;font-weight:600}
   <ol>
     <li>Toque em <b>Começar</b>, permita câmera e movimento e <b>coloque o celular deitado no VR Box</b> (tire a tampa da frente para a câmera ver).</li>
     <li><b>Olhe para uma superfície lisa</b> (mesa ou parede) e fique parado por <b>3 segundos</b>. A tela do YouTube gruda nessa superfície e fica parada lá.</li>
-    <li><b>Encoste o dedo</b> na superfície em cima do vídeo ou do botão e segure um instante (o anel enche e clica). Um toque rápido também funciona. Para rolar, arraste o dedo para cima ou para baixo.</li>
+    <li>Aponte a mão para o vídeo ou botão e <b>faça pinça</b> (encoste o polegar no indicador) para clicar. Para rolar, faça pinça e arraste para cima ou para baixo. Sua mão aparece preta com borda branca.</li>
   </ol>
   <button class="big" id="go">Começar no VR Box</button>
   <button class="ghost" id="mono">Testar sem VR Box (tela inteira)</button>
@@ -166,7 +166,7 @@ function tvFrame(eye) {
   const d = wrap(tv.yaw - cam.yaw), e = tv.pitch - cam.pitch;
   if (Math.abs(d) > 1.3 || Math.abs(e) > 1.3) return null;
   const ppm = F / tv.dist, rx = F * Math.tan(d), ry = -F * Math.tan(e), cr = Math.cos(-cam.roll), sr = Math.sin(-cam.roll);
-  const cx = eyes[eye].w / 2 + rx * cr - ry * sr, cy = H / 2 + rx * sr + ry * cr, s = ppm * tv.w;
+  const s = ppm * tv.w, cx = eyes[eye].w / 2 + rx * cr - ry * sr, cy = H / 2 + rx * sr + ry * cr - s * .07;   // sobe um pouco para a barra caber
   // coordenadas da tela: x de -0,5 a 0,5 (largura = 1)
   return { cx, cy, s, rot: -cam.roll,
     unmap: (x, y) => { const dx = (x - cx) / s, dy = (y - cy) / s; return { x: dx * cr + dy * sr, y: -dx * sr + dy * cr }; } };
@@ -309,18 +309,76 @@ function keyRects() {
   out.push({ k: 'x', label: 'Fechar', x: .24, y, w: .14, h: kh });
   return out;
 }
+/* barra flutuante embaixo da janela, no estilo do Meta Quest */
 function controls() {
-  const list = yt.view === 'player'
-    ? [['home', 'Início'], ['play', 'Play/Pausa'], ['back', '−10 s'], ['fwd', '+10 s'], ['vdn', 'Vol −'], ['vup', 'Vol +'], ['move', 'Mover tela']]
-    : [['home', 'Início'], ['up', 'Subir'], ['down', 'Descer'], ['size', 'Tamanho'], ['move', 'Mover tela']];
-  const gap = .012, w = (1 - gap * (list.length - 1)) / list.length;
-  return list.map(([id, label], i) => ({ id, label, x: -.5 + i * (w + gap), y: BOT + .025, w, h: .075 }));
+  const list = [['home', 'Início'], ['back', 'Voltar 10 s'], ['play', 'Play / Pausa'], ['fwd', 'Avançar 10 s'], ['vdn', 'Volume −'], ['vup', 'Volume +'], ['size', 'Tamanho'], ['move', 'Mover tela']];
+  const r = .032, gap = .088, w = list.length * gap + .2, x0 = -w / 2 + .055, cy = BOT + .105;
+  return list.map(([id, label], i) => ({ id, label, cx: x0 + i * gap, cy, r, x: x0 + i * gap - r, y: cy - r, w: r * 2, h: r * 2 }));
+}
+function dockRect() { const b = controls(), w = b.length * .088 + .2; return { x: -w / 2, y: BOT + .06, w, h: .09 }; }
+function icon(c, s, id, x, y, r, col) {
+  c.save(); c.translate(x, y); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = r * .16; c.lineCap = 'round'; c.lineJoin = 'round';
+  const u = r * .5;
+  c.beginPath();
+  if (id === 'home') { c.moveTo(-u, 0); c.lineTo(0, -u * .95); c.lineTo(u, 0); c.moveTo(-u * .7, -u * .2); c.lineTo(-u * .7, u * .8); c.lineTo(u * .7, u * .8); c.lineTo(u * .7, -u * .2); c.stroke(); }
+  else if (id === 'play') { const playing = players[0] && (() => { try { return players[0].getPlayerState() === 1; } catch (e) { return false; } })();
+    if (playing) { c.fillRect(-u * .6, -u * .75, u * .4, u * 1.5); c.fillRect(u * .2, -u * .75, u * .4, u * 1.5); }
+    else { c.moveTo(-u * .5, -u * .8); c.lineTo(u * .8, 0); c.lineTo(-u * .5, u * .8); c.closePath(); c.fill(); } }
+  else if (id === 'back' || id === 'fwd') { const sd = id === 'fwd' ? 1 : -1;
+    c.arc(0, 0, u * .8, sd > 0 ? -Math.PI * .9 : -Math.PI * .1, sd > 0 ? Math.PI * .6 : Math.PI * .4 + Math.PI, sd < 0); c.stroke();
+    c.beginPath(); const ax = sd * -u * .75, ay = -u * .35; c.moveTo(ax - sd * u * .3, ay - u * .25); c.lineTo(ax, ay); c.lineTo(ax + sd * u * .25, ay - u * .35); c.stroke();
+    c.restore(); txt(c, s, '10', x, y + u * .05, r * .5, col, 800, 'center'); return; }
+  else if (id === 'vdn' || id === 'vup') { c.moveTo(-u * .9, -u * .3); c.lineTo(-u * .5, -u * .3); c.lineTo(0, -u * .75); c.lineTo(0, u * .75); c.lineTo(-u * .5, u * .3); c.lineTo(-u * .9, u * .3); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(u * .35, 0); c.lineTo(u * .95, 0); if (id === 'vup') { c.moveTo(u * .65, -u * .3); c.lineTo(u * .65, u * .3); } c.stroke(); }
+  else if (id === 'size') { for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(sx * u * .8, sy * u * .3); c.lineTo(sx * u * .8, sy * u * .8); c.lineTo(sx * u * .3, sy * u * .8); } c.stroke(); }
+  else if (id === 'move') { c.moveTo(0, -u); c.lineTo(0, u); c.moveTo(-u, 0); c.lineTo(u, 0); for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const px = dx * u, py = dy * u; c.moveTo(px - (dy ? u * .3 : 0) - (dx ? dx * -u * .3 : 0), py - (dx ? u * .3 : 0) - (dy ? dy * -u * .3 : 0)); c.lineTo(px, py); c.lineTo(px + (dy ? u * .3 : 0) - (dx ? dx * -u * .3 : 0), py + (dx ? u * .3 : 0) - (dy ? dy * -u * .3 : 0)); } c.stroke(); }
+  c.restore();
+}
+function drawDock(c, s, cursorP) {
+  // barrinha de segurar a janela
+  c.fillStyle = 'rgba(255,255,255,.75)'; rr(c, -.06, BOT + .022, .12, .012, .006); c.fill();
+  const d = dockRect();
+  c.fillStyle = 'rgba(28,30,36,.9)'; rr(c, d.x, d.y, d.w, d.h, d.h / 2); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1.5 / s; c.stroke();
+  let hover = null;
+  for (const b of controls()) {
+    const on = cursorP && Math.hypot(cursorP.x - b.cx, cursorP.y - b.cy) < b.r * 1.25;
+    if (on) hover = b;
+    c.fillStyle = on ? '#ffffff' : 'rgba(255,255,255,.1)'; c.beginPath(); c.arc(b.cx, b.cy, b.r, 0, TAU); c.fill();
+    icon(c, s, b.id, b.cx, b.cy, b.r, on ? '#111' : '#f2f2f2');
+  }
+  // relógio no fim da barra
+  const now = new Date(), hh = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  txt(c, s, hh, d.x + d.w - .07, d.y + d.h / 2, .024, '#f2f2f2', 600, 'center');
+  if (hover) {   // nome do botão em cima, como no Quest
+    c.font = '1px Rubik'; const tw = .16;
+    c.fillStyle = 'rgba(20,20,24,.95)'; rr(c, hover.cx - tw / 2, d.y - .055, tw, .04, .02); c.fill();
+    txt(c, s, hover.label, hover.cx, d.y - .035, .018, '#fff', 600, 'center', tw - .01);
+  }
+}
+/* mão preta com borda branca, como no Meta Quest */
+function drawHand(c, pts, size) {
+  const fingers = [[0, 1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
+  const palm = [0, 1, 5, 9, 13, 17];
+  const w = size * .26, edge = Math.max(2.5, size * .045);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const pass of [0, 1]) {
+    const col = pass ? '#000' : '#fff', extra = pass ? 0 : edge * 2;
+    c.strokeStyle = col; c.fillStyle = col;
+    c.beginPath(); palm.forEach((i, k) => k ? c.lineTo(pts[i].x, pts[i].y) : c.moveTo(pts[i].x, pts[i].y)); c.closePath();
+    c.lineWidth = w + extra; c.stroke(); c.fill();
+    fingers.forEach((f, fi) => {
+      c.lineWidth = (fi === 0 ? w * 1.05 : fi === 4 ? w * .8 : w * .9) + extra;
+      c.beginPath(); f.forEach((i, k) => k ? c.lineTo(pts[i].x, pts[i].y) : c.moveTo(pts[i].x, pts[i].y)); c.stroke();
+    });
+  }
 }
 const inR = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 function hitAt(x, y) {
   const fr = tvFrame(0); if (!fr || app.phase !== 'use' || reloc.lost) return null;
   const p = fr.unmap(x, y);
-  for (const b of controls()) if (inR(p, b)) return { kind: 'btn', id: b.id };
+  for (const b of controls()) if (Math.hypot(p.x - b.cx, p.y - b.cy) < b.r * 1.25) return { kind: 'btn', id: b.id };
+  if (p.y > BOT + .015 && p.y < BOT + .04 && Math.abs(p.x) < .08) return { kind: 'btn', id: 'move' };
   if (Math.abs(p.x) > .5 || p.y < TOP || p.y > BOT) return null;
   if (yt.view === 'kbd') { for (const k of keyRects()) if (inR(p, k)) return { kind: 'key', k: k.k }; return { kind: 'none' }; }
   if (yt.view === 'player') return { kind: 'btn', id: 'play' };
@@ -379,13 +437,15 @@ function updateHand(now) {
   handLast = now;
   let r; try { r = hands.detectForVideo(video, now); } catch (e) { return; }
   const L = r && r.landmarks && r.landmarks[0];
-  if (!L) { if (now - fing.seen > 400) { fing.hist.length = 0; fing.hold = null; fing.holdProg = 0; } return; }
+  if (!L) { if (now - fing.seen > 400) { fing.hist.length = 0; fing.pts = null; if (fing.pinch) pinchUp(); } return; }
   const c = crop(eyes[0].w);
   const P = i => ({ x: (L[i].x * c.vw - c.sx) * c.k, y: (L[i].y * c.vh - c.sy) * c.k });
-  const tip = P(8), pip = P(6), wr = P(0), mc = P(9);
+  const pts = L.map((_, i) => P(i)), th = pts[4], tip = pts[8], wr = pts[0], mc = pts[9];
+  fing.pts = pts;
   fing.size = Math.hypot(wr.x - mc.x, wr.y - mc.y) || 60;
-  fing.ext = true;
-  if (now - fing.seen > 250) { fing.x = tip.x; fing.y = tip.y; } else { fing.x += (tip.x - fing.x) * .6; fing.y += (tip.y - fing.y) * .6; }
+  fing.ratio = Math.hypot(th.x - tip.x, th.y - tip.y) / fing.size;
+  const px = (th.x + tip.x) / 2, py = (th.y + tip.y) / 2;   // cursor entre o polegar e o indicador
+  if (now - fing.seen > 250) { fing.x = px; fing.y = py; } else { fing.x += (px - fing.x) * .6; fing.y += (py - fing.y) * .6; }
   fing.seen = now;
   fing.hist.push({ x: tip.x, y: tip.y, t: now, s: fing.size });
   while (fing.hist.length > 8 || (fing.hist.length && now - fing.hist[0].t > 700)) fing.hist.shift();
@@ -394,40 +454,27 @@ function updateHand(now) {
 }
 // toque: o dedo desce rápido e para de repente (bateu na superfície)
 // funciona mesmo quando o celular só consegue ler a mão poucas vezes por segundo
+// pinça: encostar o polegar no indicador clica; pinça arrastando rola a lista
 function detectTap(now) {
-  const h = fing.hist, s = fing.size, last = h[h.length - 1];
+  const h = fing.hist, last = h[h.length - 1];
   if (!last || app.phase !== 'use') return;
-  const fr = tvFrame(0);
-  // 1) arrastar: a lista acompanha o dedo
-  if (h.length >= 2 && fr && yt.view === 'home' && !reloc.lost) {
-    const prev = h[h.length - 2], a = fr.unmap(prev.x, prev.y), b = fr.unmap(last.x, last.y);
-    const inGrid = Math.abs(b.x) < .55 && b.y > GRID.top - .05 && b.y < BOT + .05;
-    const dy = b.y - a.y, dx = b.x - a.x;
-    fing.dragAcc = inGrid && Math.abs(dy) > Math.abs(dx) * 1.5 ? (fing.dragAcc || 0) + Math.abs(dy) : 0;
-    if (fing.dragAcc > .05) {
-      yt.scroll = clamp(yt.scroll - dy * 1.3, 0, maxScroll());
-      fing.dragT = now; fing.hold = null;
-      return;
+  if (!fing.pinch && fing.ratio < .32) {
+    fing.pinch = true; fing.flash = now;
+    fing.press = { x: fing.x, y: fing.y, hit: hitAt(fing.x, fing.y), moved: 0, ly: fing.y };
+  } else if (fing.pinch && fing.ratio > .48) pinchUp();
+  else if (fing.pinch && fing.press) {
+    const pr = fing.press, fr = tvFrame(0);
+    pr.moved = Math.max(pr.moved, Math.hypot(fing.x - pr.x, fing.y - pr.y));
+    if (fr && yt.view === 'home' && pr.hit && (pr.hit.kind === 'video' || pr.hit.kind === 'none') && pr.moved > fing.size * .3) {
+      yt.scroll = clamp(yt.scroll - (fing.y - pr.ly) / fr.s * 1.3, 0, maxScroll());
     }
+    pr.ly = fing.y;
   }
-  if (now - (fing.dragT || 0) < 350 || now - fing.lastTap < 450) return;
-  // 2) encostar e segurar: dedo parado em cima de um botão ou vídeo
-  const hit = hitAt(last.x, last.y), key = hit && hit.kind !== 'none' ? JSON.stringify(hit) : '';
-  if (!fing.hold || Math.hypot(last.x - fing.hold.x, last.y - fing.hold.y) > s * .22 || key !== fing.hold.key) fing.hold = { x: last.x, y: last.y, t: now, key };
-  fing.holdProg = key && key !== fing.usedKey ? clamp((now - fing.hold.t) / 850, 0, 1) : 0;
-  if (fing.holdProg >= 1) { fing.usedKey = key; fing.usedAt = last; fing.lastTap = now; fing.flash = now; fing.hold = null; fing.holdProg = 0; click(hit); return; }
-  if (key !== fing.usedKey) {} else if (Math.hypot(last.x - (fing.usedAt || last).x, last.y - (fing.usedAt || last).y) > s * .5) fing.usedKey = '';
-  // 3) toque rápido: o dedo andou e parou de repente, ou a mão foi para frente e parou
-  if (h.length < 3) return;
-  const seg = []; for (let i = 1; i < h.length; i++) { const p = h[i - 1], q = h[i]; seg.push(Math.hypot(q.x - p.x, q.y - p.y) / Math.max(16, q.t - p.t) * 1000 / s); }
-  const vLast = seg[seg.length - 1], vPeak = Math.max(...seg.slice(0, -1));
-  const stop = vPeak > 1.8 && vLast < vPeak * .4;
-  const s0 = Math.max(...h.slice(0, -1).map(p => p.s)), sPrev = h[h.length - 2].s;
-  const push = (s0 - last.s) / s0 > .06 && Math.abs(last.s - sPrev) / last.s < .035;
-  if (stop || push) {
-    fing.lastTap = now; fing.flash = now; fing.hist = [last]; fing.hold = null;
-    if (key) { fing.usedKey = key; fing.usedAt = last; click(hit); } else beep(440);
-  }
+}
+function pinchUp() {
+  fing.pinch = false;
+  const pr = fing.press; fing.press = null;
+  if (pr && pr.moved < fing.size * .35 && pr.hit && pr.hit.kind !== 'none') click(pr.hit);
 }
 
 
@@ -474,7 +521,7 @@ function relocate(now) {
     if (d < .35 && e < .35 && now - reloc.seen > 1800) reloc.lost = true;
   }
 }
-let pitchFix = 0; window.__vr = { reloc, cam, tv, yt, feed: (x, y, s) => { const now = performance.now(); fing.seen = now; fing.x = x; fing.y = y; fing.size = s; fing.hist.push({ x, y, t: now, s }); while (fing.hist.length > 8) fing.hist.shift(); detectTap(now); } };
+let pitchFix = 0; window.__vr = { reloc, cam, tv, yt, fing, feed: (x, y, s, ratio) => { const now = performance.now(); fing.seen = now; fing.x = x; fing.y = y; fing.size = s; fing.ratio = ratio; fing.hist.push({ x, y, t: now, s }); while (fing.hist.length > 8) fing.hist.shift(); detectTap(now); } };
 
 /* toque na tela do celular (quando não está no VR Box) */
 let touch = null;
@@ -538,6 +585,9 @@ function drawScreen(c, fr, cursorP, now) {
   // corpo da tela
   c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, -.52, TOP - .02, 1.04, HN + .04, .03); c.fill();
   c.fillStyle = yt.view === 'player' ? '#000' : '#0f0f0f'; rr(c, -.5, TOP, 1, HN, .02); c.fill();
+  c.fillStyle = 'rgba(28,30,36,.85)'; rr(c, -.16, TOP - .06, .32, .042, .021); c.fill();
+  c.fillStyle = '#ff0033'; rr(c, -.135, TOP - .05, .03, .022, .006); c.fill();
+  txt(c, s, 'YouTube VR', .02, TOP - .039, .02, '#f2f2f2', 600, 'center');
   if (yt.view !== 'player') {
     // cabeçalho do YouTube
     c.fillStyle = '#ff0033'; rr(c, -.48, TOP + .022, .055, .036, .01); c.fill();
@@ -587,18 +637,12 @@ function drawScreen(c, fr, cursorP, now) {
       }
     }
   }
-  // botões abaixo da tela
-  for (const b of controls()) {
-    const on = cursorP && inR(cursorP, b);
-    c.fillStyle = on ? '#3ee6ff' : 'rgba(10,14,18,.88)'; rr(c, b.x, b.y, b.w, b.h, .015); c.fill();
-    c.strokeStyle = 'rgba(62,230,255,.7)'; c.lineWidth = 1.5 / s; c.stroke();
-    txt(c, s, b.label, b.x + b.w / 2, b.y + b.h / 2, .02, on ? '#002' : '#fff', 700, 'center', b.w - .01);
-  }
+  drawDock(c, s, cursorP);
   c.restore();
 }
 function drawCursor(c, x, y, prog, isHand, flash) {
   c.lineWidth = 3; c.strokeStyle = '#000'; c.beginPath(); c.arc(x, y, 11, 0, TAU); c.stroke();
-  c.strokeStyle = flash ? '#ffd23f' : '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, flash ? 15 : 11, 0, TAU); c.stroke();
+  c.strokeStyle = fing.pinch ? '#3ee6ff' : '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, fing.pinch ? 7 : 11, 0, TAU); c.stroke();
   c.fillStyle = isHand ? '#3ee6ff' : '#fff'; c.beginPath(); c.arc(x, y, 3.5, 0, TAU); c.fill();
   if (prog > 0) { c.strokeStyle = '#3ee6ff'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 18, -Math.PI / 2, -Math.PI / 2 + prog * TAU); c.stroke(); }
 }
@@ -654,7 +698,7 @@ function frame(now) {
   if (running) {
     const handOn = now - fing.seen < 300;
     const cursor = handOn ? { x: fing.x, y: fing.y } : { x: eyes[0].w / 2, y: H / 2 };
-    const prog = handOn ? (fing.holdProg || 0) : 0;   // anel de "encostar e segurar"
+    const prog = 0;
     const fr0 = tvFrame(0), cursorP = fr0 ? fr0.unmap(cursor.x, cursor.y) : null;
     eyes.forEach((eye, i) => {
       octx.save(); octx.beginPath(); octx.rect(eye.x, 0, eye.w, H); octx.clip(); octx.translate(eye.x, 0);
@@ -693,6 +737,7 @@ function frame(now) {
         octx.fillStyle = 'rgba(0,0,0,.6)'; rr(octx, 10, H - 34, octx.measureText(t).width + 18, 24, 12); octx.fill();
         octx.fillStyle = handOn ? '#9dff6e' : '#ffb3b3'; octx.fillText(t, 19, H - 22);
       }
+      if (handOn && fing.pts) drawHand(octx, fing.pts, fing.size);
       if (app.phase === 'use' && handOn) drawCursor(octx, cursor.x, cursor.y, prog, handOn, now - (fing.flash || 0) < 200);
       octx.restore();
     });
@@ -732,7 +777,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '6';
+const VERSION = '7';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
