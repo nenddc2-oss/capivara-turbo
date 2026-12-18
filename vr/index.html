@@ -357,10 +357,11 @@ function drawDock(c, s, cursorP) {
   }
 }
 /* mão preta com borda branca, como no Meta Quest */
+const hc = document.createElement('canvas'), hctx = hc.getContext('2d');
 function drawHand(c, pts, size) {
   const fingers = [[0, 1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
   const palm = [0, 1, 5, 9, 13, 17];
-  const w = size * .26, edge = Math.max(2.5, size * .045);
+  const w = size * .26, edge = Math.max(1, size * .018);
   c.lineCap = 'round'; c.lineJoin = 'round';
   for (const pass of [0, 1]) {
     const col = pass ? '#000' : '#fff', extra = pass ? 0 : edge * 2;
@@ -664,7 +665,7 @@ function frame(now) {
       tv.yaw = cam.yaw; tv.pitch = cam.pitch;
       if (app.prog >= app.need) {
         app.phase = 'use'; beep(660); setTimeout(() => beep(990), 120); rememberWall();
-        toast('Tela grudada! Toque com o dedo para escolher um vídeo');
+        toast('Tela grudada! Faça pinça para escolher um vídeo');
         if (!yt.items.length && !yt.loading) loadHome('');
       }
     }
@@ -737,7 +738,11 @@ function frame(now) {
         octx.fillStyle = 'rgba(0,0,0,.6)'; rr(octx, 10, H - 34, octx.measureText(t).width + 18, 24, 12); octx.fill();
         octx.fillStyle = handOn ? '#9dff6e' : '#ffb3b3'; octx.fillText(t, 19, H - 22);
       }
-      if (handOn && fing.pts) drawHand(octx, fing.pts, fing.size);
+      if (handOn && fing.pts) {   // mão desenhada à parte e colada meio transparente
+        if (hc.width !== Math.ceil(eye.w * DPR) || hc.height !== Math.ceil(H * DPR)) { hc.width = Math.ceil(eye.w * DPR); hc.height = Math.ceil(H * DPR); }
+        if (i === 0) { hctx.setTransform(DPR, 0, 0, DPR, 0, 0); hctx.clearRect(0, 0, eye.w, H); drawHand(hctx, fing.pts, fing.size); }
+        octx.globalAlpha = .55; octx.drawImage(hc, 0, 0, eye.w, H); octx.globalAlpha = 1;
+      }
       if (app.phase === 'use' && handOn) drawCursor(octx, cursor.x, cursor.y, prog, handOn, now - (fing.flash || 0) < 200);
       octx.restore();
     });
@@ -777,7 +782,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '7';
+const VERSION = '8';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
