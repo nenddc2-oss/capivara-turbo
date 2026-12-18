@@ -15,6 +15,7 @@ video.full{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-inde
 button{font:inherit;cursor:pointer;border:0;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
+#swcam{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 74px);right:calc(env(safe-area-inset-right) + 10px);min-height:44px;padding:0 14px;border-radius:12px;background:#000b;border:2px solid #fff5;font-weight:800;font-size:14px}
 #pip{position:fixed;z-index:2;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 10px);width:min(30vw,220px);border-radius:12px;overflow:hidden;border:3px solid #fff8;background:#000;display:none;box-shadow:0 4px 18px #000a}
 #pip video{display:block;width:100%;height:auto}
 #pip canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -58,6 +59,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
   <div id="status">Prepare-se</div>
   <div id="big"></div>
   <div id="power"><i id="pw"></i></div>
+  <button id="swcam" style="display:none">Trocar câmera</button>
 </div>
 
 <div class="screen" id="start">
@@ -570,6 +572,44 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+/* abre a câmera certa: tenta "exata", depois procura pelo nome, depois "ideal" */
+let backIds = [], backIdx = 0;
+async function openCam(back) {
+  const size = { width: { ideal: 640 }, height: { ideal: 480 } };
+  if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  if (back && backIds.length) {
+    try { return await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: backIds[backIdx % backIds.length] }, ...size }, audio: false }); } catch (e) {}
+  }
+  try { return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: back ? 'environment' : 'user' }, ...size }, audio: false }); }
+  catch (e) {
+    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: back ? 'environment' : 'user' }, ...size }, audio: false });
+    if (!back) return st;
+    // com a permissão dada, os nomes das câmeras aparecem: escolhe a traseira
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+      backIds = devs.filter(d => /back|rear|traseira|environment|0,/i.test(d.label)).map(d => d.deviceId);
+      const tr = st.getVideoTracks()[0], fm = tr && tr.getSettings && tr.getSettings().facingMode;
+      if (fm !== 'environment' && backIds.length) {
+        st.getTracks().forEach(t => t.stop());
+        return await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: backIds[0] }, ...size }, audio: false });
+      }
+    } catch (e2) {}
+    return st;
+  }
+}
+async function switchCam(e) {
+  e.stopPropagation();
+  const wantBack = mode === 'ar' ? false : true;
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    if (!backIds.length) backIds = devs.filter(d => /back|rear|traseira|environment|0,/i.test(d.label)).map(d => d.deviceId);
+  } catch (e2) {}
+  // no modo câmera de trás, o botão passa para a próxima câmera traseira (alguns celulares têm várias)
+  if (mode === 'ar') { backIdx++; const st = await openCam(true).catch(() => null); if (st) { video.srcObject = st; video.play().catch(() => {}); } return; }
+  const st = await openCam(wantBack).catch(() => null);
+  if (st) { video.srcObject = st; video.play().catch(() => {}); }
+}
+
 async function begin(m) {
   initAudio();
   $('start').style.display = 'none'; $('hud').style.display = 'flex';
@@ -577,7 +617,7 @@ async function begin(m) {
   if (m === 'back') {
     mirror = false;
     try {
-      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      const st = await openCam(true);
       video.srcObject = st; await video.play().catch(() => {});
       document.body.prepend(video); video.classList.add('full');
       camOn = true; mode = 'ar';
@@ -585,18 +625,28 @@ async function begin(m) {
   } else if (m !== 'touch') {
     mirror = m === 'front';
     try {
-      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: mirror ? 'user' : 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      const st = await openCam(false);
       video.srcObject = st; await video.play().catch(() => {});
       camOn = true; $('pip').style.display = 'block'; $('pip').classList.toggle('mirror', mirror);
       loadPose();
     } catch (e) { mode = 'touch'; camOn = false; }
   }
   if (mode === 'touch') $('power').style.display = 'flex';
+  if (camOn) $('swcam').style.display = 'block';
   resetShot();
 }
 $('front').addEventListener('click', () => begin('front'));
 $('back').addEventListener('click', () => begin('back'));
 $('touch').addEventListener('click', () => begin('touch'));
+$('swcam').addEventListener('click', switchCam);
+$('swcam').addEventListener('pointerdown', e => e.stopPropagation());
+
+/* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
+const VERSION = '3';
+fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
+  const m = txt.match(/const VERSION = '(\d+)'/);
+  if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
+}).catch(() => {});
 requestAnimationFrame(frame);
 }
 </script>
