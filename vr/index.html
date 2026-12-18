@@ -53,6 +53,12 @@ details summary{cursor:pointer;font-weight:600}
   </ol>
   <button class="big" id="go">Começar no VR Box</button>
   <button class="ghost" id="mono">Testar sem VR Box (tela inteira)</button>
+  <div id="acct" style="max-width:480px;width:100%;margin-top:16px;text-align:left;background:#071b21;border:2px solid #1f4a55;border-radius:14px;padding:12px">
+    <b style="color:#fff">Sua conta do YouTube</b>
+    <input id="cid" placeholder="Client ID do Google (termina com .apps.googleusercontent.com)" autocomplete="off" style="width:100%;margin-top:8px;min-height:44px;border-radius:10px;border:2px solid #2a5560;background:#061418;color:#fff;padding:8px 10px;font-size:15px;user-select:text;-webkit-user-select:text">
+    <button class="big" id="login" style="width:100%;background:#ff0033;color:#fff;box-shadow:0 5px 0 #8a0019">Entrar com minha conta do YouTube</button>
+    <div id="who" style="margin-top:8px;font-size:13px;color:#bfe">Sem conta: aparecem os vídeos em alta.</div>
+  </div>
   <details>
     <summary>Avançado: chave do YouTube (opcional)</summary>
     Se os vídeos em alta não carregarem, cole aqui uma chave da "YouTube Data API v3" do Google Cloud. Ela fica salva só neste celular.
@@ -169,7 +175,7 @@ function tvFrame(eye) {
 
 /* ---------- YouTube: tela inicial, pesquisa e player ---------- */
 const PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.adminforge.de', 'https://pipedapi.kavin.rocks', 'https://pipedapi.leptons.xyz'];
-const yt = { items: [], loading: false, error: '', query: '', title: 'Em alta no Brasil', scroll: 0, view: 'home', cur: null };
+const yt = { items: [], loading: false, error: '', query: '', title: 'Em alta no Brasil', scroll: 0, view: 'home', cur: null, tab: 'trend' };
 const thumbs = {};
 let apiKey = '';
 try { apiKey = localStorage.getItem('vr-key') || ''; } catch (e) {}
@@ -179,21 +185,72 @@ async function piped(path) { for (const b of PIPED) { try { return await getJSON
 function fromPiped(list) {
   return (list || []).filter(v => v.url && v.url.includes('watch?v=')).map(v => ({ id: v.url.split('v=')[1].slice(0, 11), title: v.title || '', ch: v.uploaderName || '', dur: v.duration > 0 ? v.duration : 0, live: v.duration === -1 }));
 }
+/* ---------- sua conta do YouTube (login do Google) ---------- */
+let token = null, tokenExp = 0, me = '', clientId = '';
+try { clientId = localStorage.getItem('vr-cid') || ''; } catch (e) {}
+const SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+function loadGIS() {
+  return new Promise((res, rej) => {
+    if (window.google && google.accounts && google.accounts.oauth2) return res();
+    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = () => res(); s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
+async function login() {
+  clientId = ($('cid').value || '').trim();
+  if (!clientId.endsWith('.apps.googleusercontent.com')) { $('who').textContent = 'Cole o Client ID primeiro (termina com .apps.googleusercontent.com)'; return; }
+  try { localStorage.setItem('vr-cid', clientId); } catch (e) {}
+  $('who').textContent = 'Abrindo o Google…';
+  try { await loadGIS(); } catch (e) { $('who').textContent = 'Não consegui abrir o login do Google'; return; }
+  const tc = google.accounts.oauth2.initTokenClient({
+    client_id: clientId, scope: SCOPE,
+    callback: async r => {
+      if (r.error || !r.access_token) { $('who').textContent = 'Permissão negada ou erro: ' + (r.error || ''); return; }
+      token = r.access_token; tokenExp = Date.now() + (r.expires_in || 3600) * 1000;
+      try { const j = await yta('channels?part=snippet&mine=true'); me = j.items && j.items[0] ? j.items[0].snippet.title : 'conectado'; } catch (e) { me = 'conectado'; }
+      $('who').textContent = 'Conectado como ' + me + '. Agora toque em Começar.';
+      $('login').textContent = 'Conta conectada';
+      yt.tab = 'feed';
+    },
+    error_callback: e => { $('who').textContent = 'Login cancelado (' + (e && e.type || 'erro') + ')'; },
+  });
+  tc.requestAccessToken({ prompt: '' });
+}
+async function yta(path) {
+  const url = 'https://www.googleapis.com/youtube/v3/' + path + (!token && apiKey ? '&key=' + apiKey : '');
+  const r = await fetch(url, { headers: token ? { Authorization: 'Bearer ' + token } : {}, signal: timeout(9000) });
+  if (r.status === 401) { token = null; throw new Error('expirou'); }
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+function isoDur(s) { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s || ''); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; }
+const fromApi = list => (list || []).map(v => ({ id: typeof v.id === 'string' ? v.id : (v.id && v.id.videoId) || (v.contentDetails && v.contentDetails.videoId), title: v.snippet.title, ch: v.snippet.channelTitle || v.snippet.videoOwnerChannelTitle || '', dur: isoDur(v.contentDetails && v.contentDetails.duration), live: v.snippet.liveBroadcastContent === 'live' })).filter(v => v.id && v.title !== 'Private video' && v.title !== 'Deleted video');
+async function apiFeed() {
+  // vídeos novos dos canais em que você é inscrito
+  const subs = await yta('subscriptions?part=snippet&mine=true&maxResults=50&order=relevance');
+  const chans = (subs.items || []).slice(0, 18).map(s => s.snippet.resourceId.channelId);
+  if (!chans.length) return [];
+  const lists = await Promise.all(chans.map(c => yta('playlistItems?part=snippet,contentDetails&maxResults=4&playlistId=UU' + c.slice(2)).catch(() => ({ items: [] }))));
+  const all = lists.flatMap(l => l.items || []).sort((a, b) => (b.contentDetails.videoPublishedAt || '').localeCompare(a.contentDetails.videoPublishedAt || ''));
+  return fromApi(all).slice(0, 45);
+}
+const TABS_IN = [['feed', 'Início'], ['trend', 'Em alta'], ['likes', 'Curtidos']], TABS_OUT = [['trend', 'Em alta']];
 async function loadHome(q) {
   yt.loading = true; yt.error = ''; yt.scroll = 0; yt.items = [];
-  yt.title = q ? 'Resultados: ' + q : 'Em alta no Brasil';
+  if (!token && yt.tab !== 'trend') yt.tab = 'trend';
+  yt.title = q ? 'Resultados: ' + q : (token ? me : 'Em alta no Brasil');
   try {
-    if (apiKey) {
-      const url = q ? `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=30&regionCode=BR&q=${encodeURIComponent(q)}&key=${apiKey}`
-                    : `https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&regionCode=BR&maxResults=30&key=${apiKey}`;
-      const j = await getJSON(url);
-      yt.items = j.items.map(v => ({ id: typeof v.id === 'string' ? v.id : v.id.videoId, title: v.snippet.title, ch: v.snippet.channelTitle, dur: 0 }));
+    if (token || apiKey) {
+      if (q) yt.items = fromApi((await yta('search?part=snippet&type=video&maxResults=30&regionCode=BR&q=' + encodeURIComponent(q))).items);
+      else if (yt.tab === 'feed') yt.items = await apiFeed();
+      else if (yt.tab === 'likes') yt.items = fromApi((await yta('videos?part=snippet,contentDetails&myRating=like&maxResults=40')).items);
+      else yt.items = fromApi((await yta('videos?part=snippet,contentDetails&chart=mostPopular&regionCode=BR&maxResults=40')).items);
     } else {
       const j = await piped(q ? '/search?q=' + encodeURIComponent(q) + '&filter=videos' : '/trending?region=BR');
       yt.items = fromPiped(Array.isArray(j) ? j : j.items);
     }
-    if (!yt.items.length) yt.error = 'Nenhum vídeo encontrado';
-  } catch (e) { yt.error = 'Não consegui carregar o YouTube agora. Toque em "Início" para tentar de novo.'; }
+    if (!yt.items.length) yt.error = yt.tab === 'feed' && !q ? 'Sua conta não tem inscrições ainda' : 'Nenhum vídeo encontrado';
+  } catch (e) { yt.error = e.message === 'expirou' ? 'Seu login expirou. Saia do VR Box e entre de novo na conta.' : 'Não consegui carregar o YouTube agora. Toque em "Início" para tentar de novo.'; }
   yt.loading = false;
 }
 function thumb(id) {
@@ -236,7 +293,8 @@ setInterval(() => {
 
 /* ---------- layout da tela (unidades: largura da tela = 1) ---------- */
 const TOP = -HN / 2, BOT = HN / 2;
-const GRID = { top: TOP + .085, cols: 3, gap: .02 };
+const GRID = { top: TOP + .125, cols: 3, gap: .02 };
+function tabRects() { const list = token ? TABS_IN : TABS_OUT; return list.map(([id, label], i) => ({ id, label, x: -.48 + i * .14, y: TOP + .075, w: .13, h: .04 })); }
 const cellW = (1 - GRID.gap * (GRID.cols + 1)) / GRID.cols, thumbH = cellW * 9 / 16, cellH = thumbH + .075;
 const SEARCH = { x: -.18, y: TOP + .015, w: .52, h: .05 };
 const KEYS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm<'];
@@ -268,6 +326,7 @@ function hitAt(x, y) {
   if (yt.view === 'kbd') { for (const k of keyRects()) if (inR(p, k)) return { kind: 'key', k: k.k }; return { kind: 'none' }; }
   if (yt.view === 'player') return { kind: 'btn', id: 'play' };
   if (inR(p, SEARCH)) return { kind: 'search' };
+  for (const t of tabRects()) if (inR(p, t)) return { kind: 'tab', id: t.id };
   if (p.y > GRID.top) {
     const col = Math.floor((p.x + .5 - GRID.gap / 2) / (cellW + GRID.gap)), row = Math.floor((p.y - GRID.top + yt.scroll) / cellH);
     const i = row * GRID.cols + col;
@@ -281,6 +340,7 @@ function click(h) {
   beep();
   if (h.kind === 'video') playVideo(yt.items[h.i]);
   else if (h.kind === 'search') { yt.view = 'kbd'; }
+  else if (h.kind === 'tab') { yt.tab = h.id; yt.query = ''; loadHome(''); }
   else if (h.kind === 'key') {
     if (h.k === '<') yt.query = yt.query.slice(0, -1);
     else if (h.k === 'x') yt.view = 'home';
@@ -430,7 +490,12 @@ function drawScreen(c, fr, cursorP, now) {
     c.fillStyle = sOn ? '#303030' : '#222'; rr(c, SEARCH.x, SEARCH.y, SEARCH.w, SEARCH.h, .025); c.fill();
     c.strokeStyle = '#3a3a3a'; c.lineWidth = 1.5 / s; c.stroke();
     txt(c, s, yt.query || 'Pesquisar', SEARCH.x + .02, SEARCH.y + SEARCH.h / 2, .022, yt.query ? '#fff' : '#999', 400, 'left', SEARCH.w - .04);
-    txt(c, s, yt.title, .48, TOP + .04, .018, '#aaa', 600, 'right', .12);
+    txt(c, s, yt.title, .48, TOP + .04, .018, '#aaa', 600, 'right', .13);
+    for (const t of tabRects()) {
+      const sel = !yt.query && yt.tab === t.id, on = cursorP && inR(cursorP, t);
+      c.fillStyle = sel ? '#f1f1f1' : on ? '#3f3f3f' : '#272727'; rr(c, t.x, t.y, t.w, t.h, .012); c.fill();
+      txt(c, s, t.label, t.x + t.w / 2, t.y + t.h / 2, .018, sel ? '#0f0f0f' : '#f1f1f1', 600, 'center', t.w - .01);
+    }
     // grade de vídeos
     c.save(); c.beginPath(); c.rect(-.5, GRID.top, 1, BOT - GRID.top); c.clip();
     if (yt.loading) txt(c, s, 'Carregando vídeos…', 0, 0, .03, '#aaa', 600, 'center');
@@ -594,13 +659,14 @@ async function begin(asMono) {
   loadHome('');
   ensureApi();
 }
-try { $('key').value = localStorage.getItem('vr-key') || ''; } catch (e) {}
+try { $('key').value = localStorage.getItem('vr-key') || ''; $('cid').value = clientId; } catch (e) {}
+$('login').addEventListener('click', login);
 $('go').addEventListener('click', () => begin(false));
 $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '2';
+const VERSION = '3';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
