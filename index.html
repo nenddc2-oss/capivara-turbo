@@ -85,6 +85,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
     <div class="pill vis" id="status">DE PÉ · visível</div>
     <div class="pill" id="scan">Câmera…</div>
     <div class="pill" id="handchip" style="display:none">Mão</div>
+    <div class="pill" id="sensorchip" style="display:none">Sensor</div>
   </div>
   <div id="msg"></div>
   <div id="cross"><i></i></div>
@@ -156,10 +157,12 @@ function screenAngle() {
   const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
   return a * D2R;
 }
+let gyroYaw = null, prevGY = null, hasTilt = false, yawSrc = 'gyro';
 function onOri(e) {
-  if (e.alpha == null || e.beta == null) return;
-  gyro = true;
-  const a = e.alpha * D2R, b = e.beta * D2R, g = (e.gamma || 0) * D2R;
+  if (e.beta == null) return;
+  hasTilt = true;
+  if (e.alpha != null) gyro = true;
+  const a = (e.alpha || 0) * D2R, b = e.beta * D2R, g = (e.gamma || 0) * D2R;
   const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
   // R = Rz(alpha)·Rx(beta)·Ry(gamma)  (mundo: X leste, Y norte, Z cima)
   const m = [ca*cg - sa*sb*sg, -sa*cb, ca*sg + sa*sb*cg,
@@ -170,11 +173,78 @@ function onOri(e) {
   const s = screenAngle();
   const up = mul(Math.sin(s), Math.cos(s), 0);
   const rt = mul(Math.cos(s), -Math.sin(s), 0);
-  cam.tyaw = Math.atan2(f[0], f[1]);
-  cam.tpitch = Math.asin(clamp(f[2], -1, 1));
+  if (e.alpha != null) gyroYaw = Math.atan2(f[0], f[1]);   // giro para os lados (bússola/giroscópio)
+  cam.tpitch = Math.asin(clamp(f[2], -1, 1));           // inclinação: vem do acelerômetro
   cam.troll = Math.atan2(-rt[2], up[2]);
 }
 addEventListener('deviceorientation', onOri);
+
+/* ---------- movimento pela imagem da câmera (quando o giroscópio falha) ---------- */
+const fc = document.createElement('canvas'); fc.width = 80; fc.height = 60;
+const fctx = fc.getContext('2d', { willReadFrequently: true });
+let fPrev = null, fT = 0, flowAbs = 0, gyroAbs = 0, srcT = 0;
+function flowStep(now) {
+  const out = { yaw: 0, pitch: 0, ok: false };
+  if (!camOn || video.readyState < 2 || now - fT < 40) return out;
+  fT = now;
+  let d;
+  try { fctx.drawImage(video, 0, 0, 80, 60); d = fctx.getImageData(0, 0, 80, 60).data; } catch (e) { return out; }
+  const cur = new Float32Array(4800);
+  let mean = 0;
+  for (let i = 0, j = 0; i < 4800; i++, j += 4) { cur[i] = d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11; mean += cur[i]; }
+  mean /= 4800;
+  const prev = fPrev; fPrev = cur;
+  if (!prev) return out;
+  let varc = 0; for (let i = 0; i < 4800; i += 7) varc += Math.abs(cur[i] - mean);
+  if (varc / 686 < 4) return out;                       // imagem lisa/escura demais
+  const R = 12, W2 = 2 * R + 1, sads = new Float64Array(W2 * W2);
+  let best = Infinity, bx = 0, by = 0;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    let s = 0;
+    for (let y = R; y < 60 - R; y += 2) {
+      const ro = y * 80, rp = (y + dy) * 80 + dx;
+      for (let x = R; x < 80 - R; x += 2) s += Math.abs(cur[ro + x] - prev[rp + x]);
+    }
+    sads[(dy + R) * W2 + dx + R] = s;
+    if (s < best) { best = s; bx = dx; by = dy; }
+  }
+  const at = (x, y) => sads[(y + R) * W2 + x + R];
+  let sx = bx, sy = by;
+  if (bx > -R && bx < R) { const l = at(bx - 1, by), r = at(bx + 1, by), den = l - 2 * best + r; if (den > 0) sx += .5 * (l - r) / den; }
+  if (by > -R && by < R) { const u = at(bx, by - 1), w = at(bx, by + 1), den = u - 2 * best + w; if (den > 0) sy += .5 * (u - w) / den; }
+  if (Math.abs(sx) < .12) sx = 0;
+  if (Math.abs(sy) < .12) sy = 0;
+  const { sc } = videoMap();
+  out.yaw = sx * (video.videoWidth / 80) * sc / F;      // imagem andou para a esquerda = você virou para a direita
+  out.pitch = -sy * (video.videoHeight / 60) * sc / F;
+  out.ok = true;
+  return out;
+}
+function sensorChip() {
+  const el = $('sensorchip'); if (!el) return;
+  el.style.display = camOn ? '' : 'none';
+  el.textContent = yawSrc === 'gyro' ? 'Giroscópio' : 'Movimento pela câmera';
+}
+function trackRotation(now) {
+  let dG = 0;
+  if (gyroYaw != null) { if (prevGY != null) dG = wrap(gyroYaw - prevGY); prevGY = gyroYaw; }
+  if (!camOn) { if (gyro) cam.tyaw = wrap(cam.tyaw + dG); return; }
+  const fl = flowStep(now);
+  if (fl.ok) { flowAbs += Math.abs(fl.yaw); }
+  gyroAbs += Math.abs(dG);
+  // escolhe a fonte: se a câmera vê você girando e o giroscópio não, usa a câmera
+  if (now - srcT > 2500) {
+    const old = yawSrc;
+    if (!gyro) yawSrc = 'flow';
+    else if (flowAbs > .45 && gyroAbs < flowAbs * .25) yawSrc = 'flow';
+    else if (gyroAbs > .3 && gyroAbs > flowAbs * .5) yawSrc = 'gyro';
+    flowAbs = 0; gyroAbs = 0; srcT = now;
+    if (old !== yawSrc) sensorChip();
+  }
+  cam.tyaw = wrap(cam.tyaw + (yawSrc === 'gyro' ? dG : fl.yaw));
+  if (!hasTilt && fl.ok) cam.tpitch = clamp(cam.tpitch + fl.pitch, -1.2, 1.2);
+}
+window.__zq = { cam };
 
 /* arrastar para olhar quando não há giroscópio */
 let drag = null;
@@ -182,7 +252,7 @@ cv.addEventListener('pointerdown', e => {
   drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
 });
 cv.addEventListener('pointermove', e => {
-  if (!drag || gyro) return;
+  if (!drag || gyro || camOn) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 10) drag.moved = true;
@@ -190,7 +260,7 @@ cv.addEventListener('pointermove', e => {
   cam.tpitch = clamp(cam.tpitch + dy / F * 1.2, -1.2, 1.2);
 });
 cv.addEventListener('pointerup', () => {
-  if (drag && (!drag.moved || gyro)) shoot();
+  if (drag && (!drag.moved || gyro || camOn)) shoot();
   drag = null;
 });
 
@@ -645,10 +715,10 @@ function spawn() {
   const srcs = objs.filter(o => o.spawn && performance.now() - o.seen < 90000);
   const src = srcs.length && Math.random() < .85 ? srcs[Math.floor(Math.random() * srcs.length)] : null;
   let yaw, dist;
-  if (src) { yaw = wrap(src.yaw + rand(-.12, .12)); dist = clamp(src.dist + .4, 1.8, 7); }
+  if (src) { yaw = wrap(src.yaw + rand(-.12, .12)); dist = clamp(src.dist + .4, 2.5, 7); }
   else { yaw = wrap(cam.yaw + rand(-2.4, 2.4)); dist = rand(4, 7); }
   zombies.push({ id: uid++, yaw, dist, wx: P.x + dist * Math.sin(yaw), wy: P.y + dist * Math.cos(yaw), hp: 3, state: 'rise', rise: 0, t: 0, atk: .8, flash: 0,
-    speed: .32 + wave * .05 + rand(0, .15), phase: rand(0, TAU), from: src ? NAMES[src.label] || src.label : null, groanT: rand(1, 4) });
+    speed: .75 + wave * .08 + rand(0, .25), phase: rand(0, TAU), from: src ? NAMES[src.label] || src.label : null, groanT: rand(1, 4) });
   groan(.25, Math.sin(wrap(yaw - cam.yaw)));
 }
 
@@ -830,7 +900,8 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const t = now / 1000;
   // suaviza orientação
-  const k = gyro ? .35 : .5;
+  trackRotation(now);
+  const k = gyro || camOn ? .45 : .5;
   cam.yaw = wrap(cam.yaw + wrap(cam.tyaw - cam.yaw) * k);
   cam.pitch += (cam.tpitch - cam.pitch) * k;
   cam.roll += wrap(cam.troll - cam.roll) * k;
@@ -961,7 +1032,7 @@ function update(dt, t) {
         break;
       case 'walk':
         if (hidden) { z.state = 'search'; break; }
-        z.dist -= z.speed * dt;
+        z.dist -= z.speed * (z.dist < 3 ? 1.3 : 1) * dt;   // corre quando chega perto
         z.yaw = wrap(z.yaw + Math.sin(t * .8 + z.phase) * .05 * dt);
         if (z.dist < .95) { z.dist = .95; z.state = 'attack'; z.atk = .5; }
         break;
@@ -1012,7 +1083,7 @@ async function begin(withCam) {
     try {
       const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       video.srcObject = st; await video.play().catch(() => {});
-      camOn = true; lumT0 = performance.now(); baseLum = 0;
+      camOn = true; lumT0 = performance.now(); baseLum = 0; yawSrc = gyro ? 'gyro' : 'flow'; srcT = performance.now(); sensorChip();
       loadModel(); loadHands();
     } catch (e) {
       camOn = false;
@@ -1035,7 +1106,7 @@ document.addEventListener('visibilitychange', () => { paused = document.hidden; 
 requestAnimationFrame(frame);
 
 /* atualização automática: se o celular guardou uma versão velha, recarrega a nova */
-const VERSION = '6';
+const VERSION = '7';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
   const m = txt.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
