@@ -48,7 +48,7 @@ details summary{cursor:pointer;font-weight:600}
   <div class="tag">REALIDADE MISTA · BETA</div>
   <ol>
     <li>Toque em <b>Começar</b>, permita câmera e movimento e <b>coloque o celular deitado no VR Box</b> (tire a tampa da frente para a câmera ver).</li>
-    <li><b>Olhe para uma superfície lisa</b> (mesa ou parede) e fique parado por <b>8 segundos</b>. A tela do YouTube gruda nessa superfície e fica parada lá.</li>
+    <li><b>Olhe para uma superfície lisa</b> (mesa ou parede) e fique parado por <b>4 segundos</b>. A tela do YouTube gruda nessa superfície e fica parada lá.</li>
     <li>Aponte a mão para o vídeo ou botão e <b>faça pinça</b> (encoste o polegar no indicador) para clicar. Para rolar, faça pinça e arraste para cima ou para baixo. Sua mão aparece preta com borda branca.</li>
   </ol>
   <button class="big" id="go">Começar no VR Box</button>
@@ -475,7 +475,7 @@ function action(id) {
   if (id === 'down') { yt.scroll = clamp(yt.scroll + cellH * 1.5, 0, maxScroll()); return; }
   if (id === 'cfg') { yt.view = yt.view === 'cfg' ? 'home' : 'cfg'; return; }
   if (id === 'size') { tv.w = tv.w >= 1.1 ? .4 : +(tv.w + .15).toFixed(2); return; }
-  if (id === 'move') { app.phase = 'scan'; app.prog = 0; app.need = 8; each(q => q.pauseVideo()); toast('Olhe para a nova superfície e fique parado'); return; }
+  if (id === 'move') { app.phase = 'scan'; app.prog = 0; app.need = 4; each(q => q.pauseVideo()); toast('Olhe para a nova superfície e fique parado'); return; }
   if (!p) return;
   try {
     if (id === 'play') { const st = p.getPlayerState(); each(q => st === 1 ? q.pauseVideo() : q.playVideo()); }
@@ -1421,7 +1421,6 @@ function frame(now) {
         octx.strokeStyle = 'rgba(0,0,0,.5)'; octx.lineWidth = 10; octx.beginPath(); octx.arc(cx, H / 2, 34, 0, TAU); octx.stroke();
         octx.strokeStyle = '#3ee6ff'; octx.lineWidth = 8; octx.beginPath(); octx.arc(cx, H / 2, 34, -Math.PI / 2, -Math.PI / 2 + p * TAU); octx.stroke();
         octx.font = '800 18px Rubik,sans-serif'; octx.textAlign = 'center'; octx.textBaseline = 'middle'; octx.fillStyle = '#fff';
-        octx.fillText(Math.ceil(app.need - app.prog) + ' s', cx, H / 2);
         octx.font = '700 14px Rubik,sans-serif'; octx.lineWidth = 4; octx.strokeStyle = '#000';
         const msg = camOn && texture > 22 ? 'Procure uma superfície mais lisa (mesa ou parede)' : 'Olhe para a superfície lisa e fique parado';
         octx.strokeText(msg, cx, H - 30); octx.fillText(msg, cx, H - 30);
@@ -1483,7 +1482,7 @@ async function begin(asMono) {
     camOn = true; srcT = performance.now(); yawSrc = gyro ? 'gyro' : 'flow';
     loadHands();
   } catch (e) { camOn = false; toast('Sem câmera: modo de teste'); }
-  app.phase = 'scan'; app.prog = 0; app.need = camOn ? 8 : 3;
+  app.phase = 'scan'; app.prog = 0; app.need = camOn ? 4 : 3;
   if (mono) tv.w = .42;
   running = true;
   loadHome('');
@@ -1496,7 +1495,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '16';
+const VERSION = '17';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
