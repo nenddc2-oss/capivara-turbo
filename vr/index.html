@@ -403,6 +403,7 @@ function drawHand(c, pts, size) {
 }
 const inR = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 function hitAt(x, y) {
+  if (rol.on) return rolHit(x, y);
   if (scare.on) return scareHit(x, y);
   const fr = tvFrame(0); if (!fr || app.phase !== 'use' || reloc.lost) return null;
   const p = fr.unmap(x, y);
@@ -425,6 +426,7 @@ const maxScroll = () => Math.max(0, Math.ceil(yt.items.length / GRID.cols) * cel
 function click(h) {
   if (!h || h.kind === 'none') return;
   beep();
+  if (h.kind === 'rol') { rolAction(h.id); return; }
   if (h.kind === 'scare') { if (h.id === 'again') scareStart(); else scareStop(); return; }
   if (h.kind === 'cfg') {
     const st = { sdn: ['scale', -.04], sup: ['scale', .04], idn: ['ipd', -4], iup: ['ipd', 4], ydn: ['dy', 4], yup: ['dy', -4] }[h.id];
@@ -432,6 +434,7 @@ function click(h) {
     if (h.id === 'reset') { cfg.scale = .82; cfg.ipd = 0; cfg.dy = 0; saveCfg(); }
     if (h.id === 'close') yt.view = 'home';
     if (h.id === 'scare') scareStart();
+    if (h.id === 'rol') rolStart();
     if (h.id === 'rec') { recToggle(); yt.view = 'home'; }
     return;
   }
@@ -612,7 +615,7 @@ over.addEventListener('pointermove', e => {
   touch.moved = Math.max(touch.moved, Math.hypot(e.clientX - touch.x, e.clientY - touch.y));
   if (touch.moved < 8) return;
   const fr = tvFrame(0), p = fr && fr.unmap(touch.ex, touch.ey);
-  if (p && !scare.on && app.phase === 'use' && yt.view === 'home' && Math.abs(p.x) < .5 && p.y > TOP && p.y < BOT) yt.scroll = clamp(yt.scroll - dy / fr.s, 0, maxScroll());
+  if (p && !scare.on && !rol.on && app.phase === 'use' && yt.view === 'home' && Math.abs(p.x) < .5 && p.y > TOP && p.y < BOT) yt.scroll = clamp(yt.scroll - dy / fr.s, 0, maxScroll());
   else if (!gyro && !camOn) { cam.tyaw = wrap(cam.tyaw - dx / F); cam.tpitch = clamp(cam.tpitch + dy / F, -1.4, 1.4); }
 });
 over.addEventListener('pointerup', () => {
@@ -750,7 +753,7 @@ function drawCurved(c, fr, cursorP, now, eye) {
 function cfgRects() {
   const out = [], rows = [['s', 'Tamanho da imagem'], ['i', 'Distância entre os olhos'], ['y', 'Altura']];
   rows.forEach(([k], r) => { const y = TOP + .14 + r * .09; out.push({ id: k + 'dn', label: '−', x: .1, y, w: .1, h: .07 }, { id: k + 'up', label: '+', x: .32, y, w: .1, h: .07 }); });
-  out.push({ id: 'scare', label: 'Desafio do Susto', x: -.42, y: TOP + .42, w: .4, h: .075 }, { id: 'rec', label: rec ? 'Parar gravação' : 'Gravar vídeo', x: .02, y: TOP + .42, w: .4, h: .075 });
+  out.push({ id: 'scare', label: 'Desafio do Susto', x: -.42, y: TOP + .42, w: .27, h: .075 }, { id: 'rol', label: 'Roleta do Monstro', x: -.13, y: TOP + .42, w: .27, h: .075 }, { id: 'rec', label: rec ? 'Parar gravação' : 'Gravar vídeo', x: .16, y: TOP + .42, w: .26, h: .075 });
   out.push({ id: 'reset', label: 'Padrão', x: -.3, y: BOT - .1, w: .22, h: .07 }, { id: 'close', label: 'Pronto', x: .08, y: BOT - .1, w: .22, h: .07 });
   return out;
 }
@@ -896,6 +899,156 @@ function drawScare(c, eye, now, t) {
 let cursorNow = { x: 0, y: 0 };
 Object.assign(window.__vr || (window.__vr = {}), { scare, scareStart });
 
+/* ================= ROLETA DO MONSTRO ================= */
+const rol = { on: false, st: 'intro', t: 0, yaw: 0, held: false, ch: 0, bullet: 0, spinT: 0, msg: '', result: '', nextBeat: 0, laughT: 0 };
+function rolStart() {
+  unlockAudio(); each(q => q.pauseVideo()); if (scare.on) scareStop();
+  Object.assign(rol, { on: true, st: 'intro', t: performance.now(), yaw: cam.yaw, held: false, ch: 0, bullet: Math.floor(Math.random() * 6), result: '', nextBeat: 0 });
+  yt.view = 'home'; droneStart(); rolSay('Pegue a arma: faça pinça');
+  setTimeout(() => rolLaugh(), 900);
+}
+function rolStop() { rol.on = false; droneStop(); }
+function rolSay(m) { rol.msg = m; }
+function rolSound(kind) {
+  if (!ac) return;
+  const t = ac.currentTime, o = out();
+  const noise = (dur, type, freq, v) => { const n = Math.floor(ac.sampleRate * dur), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); const s = ac.createBufferSource(); s.buffer = b; const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; const g = ac.createGain(); g.gain.value = v; s.connect(f); f.connect(g); g.connect(o); s.start(t); };
+  const tick = (dt, fr, v) => { const k = ac.createOscillator(), g = ac.createGain(); k.type = 'square'; k.frequency.value = fr; g.gain.setValueAtTime(v, t + dt); g.gain.exponentialRampToValueAtTime(.001, t + dt + .04); k.connect(g); g.connect(o); k.start(t + dt); k.stop(t + dt + .05); };
+  if (kind === 'click') { tick(0, 2400, .25); tick(.02, 900, .2); }
+  if (kind === 'spin') for (let i = 0; i < 14; i++) tick(i * (.04 + i * .006), 1800, .12);
+  if (kind === 'cock') { tick(0, 1200, .25); tick(.08, 2000, .2); }
+  if (kind === 'bang') { noise(1.2, 'lowpass', 1800, 1.2); noise(.25, 'highpass', 3000, .6); }
+}
+function rolLaugh() {
+  if (!ac) return;
+  const t = ac.currentTime;
+  for (let i = 0; i < 5; i++) { const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(95 - i * 4, t + i * .22); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 2; g.gain.setValueAtTime(0, t + i * .22); g.gain.linearRampToValueAtTime(.35, t + i * .22 + .04); g.gain.exponentialRampToValueAtTime(.001, t + i * .22 + .2); o.connect(f); f.connect(g); g.connect(out()); o.start(t + i * .22); o.stop(t + i * .22 + .22); }
+}
+function rolAction(id) {
+  const now = performance.now();
+  if (id === 'again') return rolStart();
+  if (id === 'exit') return rolStop();
+  if (!rol.held && (rol.st === 'intro' || rol.st === 'you')) { rol.held = true; rolSound('cock'); rol.st = 'spin'; rol.spinT = now; rolSound('spin'); rolSay('Girando o tambor...'); return; }
+  if (rol.st === 'you' && rol.held) {
+    if (rol.ch === rol.bullet) { rolSound('bang'); rol.st = 'monHit'; rol.t = now; rolSay(''); try { navigator.vibrate && navigator.vibrate(300); } catch (e) {} scareSound('scream', 0, .8); }
+    else { rolSound('click'); rol.ch++; rol.st = 'toMon'; rol.t = now; rolSay('Click... nada. Agora é a vez DELE.'); }
+  }
+}
+function rolUpdate(now) {
+  if (!rol.on) return;
+  if (now > rol.nextBeat && ['you', 'mon', 'toMon'].includes(rol.st)) { scareSound('beat', 0, rol.st === 'mon' ? .8 : .4); rol.nextBeat = now + (rol.st === 'mon' ? 520 : 900); }
+  if (rol.st === 'spin' && now - rol.spinT > 1300) { rol.st = 'you'; rolSay('Aponte para o monstro e faça pinça para atirar'); }
+  if (rol.st === 'toMon' && now - rol.t > 1500) { rol.st = 'mon'; rol.t = now; rol.held = false; rolSound('cock'); rolSay('Ele pegou a arma... e está apontando para você'); rolLaugh(); }
+  if (rol.st === 'mon' && now - rol.t > 3200) {
+    if (rol.ch === rol.bullet) { rolSound('bang'); scareSound('scream', 0, 1); rol.st = 'lose'; rol.t = now; try { navigator.vibrate && navigator.vibrate([300, 80, 600]); } catch (e) {} }
+    else { rolSound('click'); rol.ch++; rol.st = 'you'; rol.t = now; rol.held = true; rolSay('Click... você escapou. Sua vez de novo.'); setTimeout(rolLaugh, 400); }
+  }
+  if (rol.st === 'monHit' && now - rol.t > 1800) { rol.st = 'win'; rol.t = now; droneStop(); }
+  if (rol.st === 'lose' && now - rol.t > 1800) { rol.st = 'loseEnd'; droneStop(); }
+}
+function rolHit(x, y) {
+  if (rol.st === 'win' || rol.st === 'loseEnd') { for (const b of scareMenu(eyes[0].w)) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { kind: 'rol', id: b.id }; return { kind: 'none' }; }
+  return { kind: 'rol', id: 'act' };
+}
+// o monstro: alto, magro, com muitos olhos vermelhos e uma boca que abre no meio da cara
+function drawBeast(c, x, y, h, t, mode) {
+  const u = h / 100, br = Math.sin(t * 2) * 1.5 * u, tilt = Math.sin(t * .7) * .08 + (mode === 'aim' ? -.05 : 0);
+  c.save(); c.translate(x, y);
+  // ombros e corpo
+  const bg = c.createLinearGradient(0, -60 * u, 0, 60 * u); bg.addColorStop(0, '#1a1414'); bg.addColorStop(1, '#050303');
+  c.fillStyle = bg; c.beginPath(); c.moveTo(-48 * u, 60 * u); c.quadraticCurveTo(-50 * u, -18 * u + br, -20 * u, -30 * u + br); c.lineTo(20 * u, -30 * u + br); c.quadraticCurveTo(50 * u, -18 * u + br, 48 * u, 60 * u); c.closePath(); c.fill();
+  // costelas aparecendo
+  c.strokeStyle = 'rgba(160,140,130,.25)'; c.lineWidth = 1.5 * u;
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(-18 * u, (-10 + i * 9) * u + br); c.quadraticCurveTo(0, (-4 + i * 9) * u + br, 18 * u, (-10 + i * 9) * u + br); c.stroke(); }
+  // braços longos com garras em cima da "mesa"
+  c.strokeStyle = '#120d0d'; c.lineCap = 'round';
+  for (const sd of [-1, 1]) {
+    c.lineWidth = 9 * u; c.beginPath(); c.moveTo(sd * 40 * u, -20 * u + br); c.quadraticCurveTo(sd * 70 * u, 20 * u, sd * 46 * u, 52 * u); c.stroke();
+    c.strokeStyle = '#d8d0c0'; c.lineWidth = 2 * u;
+    for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(sd * 46 * u + k * 3 * u, 52 * u); c.quadraticCurveTo(sd * 46 * u + k * 5 * u, 60 * u, sd * 42 * u + k * 6 * u, 66 * u); c.stroke(); }
+    c.strokeStyle = '#120d0d';
+  }
+  // cabeça
+  c.save(); c.translate(0, -52 * u + br); c.rotate(tilt);
+  // chifres
+  c.fillStyle = '#2a201a';
+  for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * 10 * u, -28 * u); c.quadraticCurveTo(sd * 34 * u, -52 * u, sd * 22 * u, -74 * u); c.quadraticCurveTo(sd * 26 * u, -50 * u, sd * 16 * u, -24 * u); c.closePath(); c.fill(); }
+  const hg = c.createRadialGradient(0, -6 * u, 4 * u, 0, 0, 34 * u); hg.addColorStop(0, '#cfc6b4'); hg.addColorStop(.6, '#8c8372'); hg.addColorStop(1, '#2b2620');
+  c.fillStyle = hg; c.beginPath(); c.ellipse(0, 0, 22 * u, 32 * u, 0, 0, TAU); c.fill();
+  // olhos vermelhos (seis), piscando
+  const blink = (Math.sin(t * 1.3) > .97) ? .2 : 1;
+  [[-11, -14, 4], [11, -14, 4], [-6, -22, 2.6], [6, -22, 2.6], [-15, -5, 2.2], [15, -5, 2.2]].forEach(([ex, ey, er]) => {
+    c.fillStyle = '#000'; c.beginPath(); c.ellipse(ex * u, ey * u, er * 1.5 * u, er * 1.5 * u * blink, 0, 0, TAU); c.fill();
+    c.fillStyle = '#ff1a1a'; c.beginPath(); c.arc(ex * u, ey * u, er * .55 * u * blink, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,30,30,.25)'; c.beginPath(); c.arc(ex * u, ey * u, er * 2 * u, 0, TAU); c.fill();
+  });
+  // boca vertical que abre no meio da cara
+  const open = mode === 'laugh' ? 1 : mode === 'aim' ? .6 : .35 + Math.max(0, Math.sin(t * 1.7)) * .25;
+  c.fillStyle = '#0b0000'; c.beginPath(); c.ellipse(0, 12 * u, 10 * u * open + 3 * u, 18 * u, 0, 0, TAU); c.fill();
+  c.fillStyle = '#ece4d0';
+  for (let i = 0; i < 7; i++) { const yy = (-2 + i * 4.4) * u; for (const sd of [-1, 1]) { const ex = sd * (10 * open + 3) * u * Math.sqrt(1 - Math.pow((yy - 12 * u) / (18 * u), 2)); c.beginPath(); c.moveTo(ex, yy - 1.6 * u); c.lineTo(ex, yy + 1.6 * u); c.lineTo(ex - sd * 5 * u, yy); c.closePath(); c.fill(); } }
+  c.restore();
+  c.restore();
+}
+// revólver visto de lado
+function drawRevolver(c, x, y, sc, ang, spin) {
+  c.save(); c.translate(x, y); c.rotate(ang); c.scale(sc, sc);
+  const m = c.createLinearGradient(0, -14, 0, 14); m.addColorStop(0, '#6d737c'); m.addColorStop(.5, '#2d3137'); m.addColorStop(1, '#16181b');
+  c.fillStyle = m; c.fillRect(0, -6, 78, 10);                 // cano
+  c.fillRect(-6, -10, 18, 20);
+  c.fillStyle = '#1a1c20'; c.beginPath(); c.ellipse(-2, 0, 16, 15, 0, 0, TAU); c.fill();   // tambor
+  c.fillStyle = '#3a3f46';
+  for (let k = 0; k < 6; k++) { const a = spin + k * TAU / 6; c.beginPath(); c.arc(-2 + Math.cos(a) * 9, Math.sin(a) * 9, 3.2, 0, TAU); c.fill(); }
+  c.fillStyle = '#0d0e10'; c.beginPath(); c.moveTo(-18, -4); c.lineTo(-24, -14); c.lineTo(-16, -12); c.closePath(); c.fill();   // cão
+  const wg = c.createLinearGradient(-40, 0, -10, 0); wg.addColorStop(0, '#3b2416'); wg.addColorStop(1, '#6b4128');
+  c.fillStyle = wg; c.beginPath(); c.moveTo(-16, 6); c.lineTo(-10, 8); c.lineTo(-22, 48); c.quadraticCurveTo(-34, 52, -38, 44); c.lineTo(-26, 6); c.closePath(); c.fill();   // cabo de madeira
+  c.strokeStyle = '#1a1c20'; c.lineWidth = 3; c.beginPath(); c.arc(-6, 16, 9, 0, Math.PI); c.stroke();    // guarda do gatilho
+  c.fillStyle = '#1a1c20'; c.fillRect(-8, 10, 3, 10);
+  c.restore();
+}
+function drawRol(c, eye, now, t) {
+  const W2 = eye.w, cx = W2 / 2;
+  c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, W2, H);
+  const vg = c.createRadialGradient(cx, H / 2, H * .15, cx, H / 2, H * .8); vg.addColorStop(0, 'rgba(40,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.9)');
+  c.fillStyle = vg; c.fillRect(0, 0, W2, H);
+  // lâmpada balançando
+  const lx = cx + Math.sin(t * .9) * 30, lg = c.createRadialGradient(lx, 0, 5, lx, 0, H * .7); lg.addColorStop(0, 'rgba(255,220,150,.22)'); lg.addColorStop(1, 'rgba(255,220,150,0)');
+  c.fillStyle = lg; c.fillRect(0, 0, W2, H);
+  // monstro na sua frente
+  const d = wrap(rol.yaw - cam.yaw), e = -.05 - cam.pitch;
+  if (Math.abs(d) < 1.2 && rol.st !== 'win') {
+    const bx = cx + F * Math.tan(d), by = H * .62 + F * Math.tan(cam.pitch + .05), h = H * .42;
+    const mode = rol.st === 'mon' ? 'aim' : rol.st === 'toMon' ? 'laugh' : 'idle';
+    if (rol.st === 'lose' || rol.st === 'loseEnd') { const k = clamp((now - rol.t) / 250, 0, 1); drawBeast(c, bx + (cx - bx) * k, by, h * (1 + k * 1.6), t, 'laugh'); }
+    else if (rol.st === 'monHit') { c.globalAlpha = clamp(1 - (now - rol.t) / 1800, 0, 1); drawBeast(c, bx + Math.sin(now * .08) * 8, by + (now - rol.t) * .05, h, t, 'laugh'); c.globalAlpha = 1; }
+    else drawBeast(c, bx, by, h, t, mode);
+    if (rol.st === 'mon') drawRevolver(c, bx + h * .35, by + h * .12, h / 110, Math.PI, 0);   // ele apontando para você
+  } else if (rol.st !== 'win' && rol.st !== 'loseEnd') {
+    const side = d > 0 ? 1 : -1; c.fillStyle = 'rgba(255,40,40,.9)'; c.beginPath(); c.moveTo(side > 0 ? W2 - 14 : 14, H / 2); c.lineTo(side > 0 ? W2 - 30 : 30, H / 2 - 14); c.lineTo(side > 0 ? W2 - 30 : 30, H / 2 + 14); c.closePath(); c.fill();
+  }
+  // a arma: na mesa ou na sua mão
+  if (rol.st !== 'mon' && rol.st !== 'lose' && rol.st !== 'loseEnd' && rol.st !== 'win') {
+    const handOn = now - fing.seen < 300, spin = rol.st === 'spin' ? (now - rol.spinT) * .03 : 0;
+    if (rol.held && handOn) drawRevolver(c, fing.x, fing.y, 1.6, -.25 + (rol.st === 'you' ? 0 : .3), spin);
+    else if (rol.held) drawRevolver(c, cx + 40, H * .8, 1.7, -.2, spin);
+    else { drawRevolver(c, cx - 30, H * .84, 1.5, 0, 0); c.strokeStyle = 'rgba(255,210,63,.7)'; c.lineWidth = 2; c.setLineDash([6, 5]); c.beginPath(); c.ellipse(cx - 10, H * .86, 90, 34, 0, 0, TAU); c.stroke(); c.setLineDash([]); }
+  }
+  // tambor: quantas chances já foram
+  if (!['win', 'loseEnd'].includes(rol.st)) for (let k = 0; k < 6; k++) { c.fillStyle = k < rol.ch ? '#555' : '#c9a03c'; c.beginPath(); c.arc(cx - 50 + k * 20, 26, 6, 0, TAU); c.fill(); }
+  if (rol.msg && !['win', 'loseEnd', 'lose', 'monHit'].includes(rol.st)) { c.font = '700 14px Rubik,sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#000'; c.fillStyle = '#fff'; c.strokeText(rol.msg, cx, H - 20); c.fillText(rol.msg, cx, H - 20); }
+  if (rol.st === 'lose') { c.fillStyle = `rgba(200,0,0,${.5 * (1 - (now - rol.t) / 1800)})`; c.fillRect(0, 0, W2, H); }
+  if (rol.st === 'monHit' && now - rol.t < 120) { c.fillStyle = 'rgba(255,240,200,.8)'; c.fillRect(0, 0, W2, H); }
+  if (rol.st === 'win' || rol.st === 'loseEnd') {
+    c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(0, 0, W2, H); c.textAlign = 'center';
+    c.fillStyle = rol.st === 'win' ? '#9dff6e' : '#ff2a2a'; c.font = `900 ${Math.min(52, W2 * .13)}px Rubik,sans-serif`;
+    c.fillText(rol.st === 'win' ? 'VOCÊ VENCEU' : 'VOCÊ PERDEU', cx, H / 2 - 36);
+    c.fillStyle = '#fff'; c.font = '700 14px Rubik,sans-serif'; c.fillText(rol.st === 'win' ? 'O monstro pegou a bala' : 'A bala era sua...', cx, H / 2 - 6);
+    const hc2 = rolHit(cursorNow.x, cursorNow.y);
+    for (const b of scareMenu(W2)) { const on = hc2 && hc2.id === b.id; c.fillStyle = on ? '#ff2a2a' : 'rgba(30,30,34,.95)'; rr(c, b.x, b.y, b.w, b.h, 23); c.fill(); c.fillStyle = '#fff'; c.font = '800 15px Rubik,sans-serif'; c.textBaseline = 'middle'; c.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2); c.textBaseline = 'alphabetic'; }
+  }
+}
+
+Object.assign(window.__vr, { rol, rolStart, rolAction });
 /* ================= GRAVAR VÍDEO ================= */
 let bus = null, rec = null, recDest = null;
 const recCv = document.createElement('canvas'), recCtx = recCv.getContext('2d');
@@ -942,6 +1095,7 @@ function frame(now) {
     updateHand(now);
     relocate(now);
     scareUpdate(now);
+    rolUpdate(now);
     if (app.phase === 'scan') {
       // fica parado olhando a superfície: a barra enche; mexeu, ela volta um pouco
       const spd = Math.hypot(wrap(cam.yaw - prevYaw), cam.pitch - prevPitch) / Math.max(dt, .001);
@@ -973,7 +1127,7 @@ function frame(now) {
   // player do YouTube no lugar da tela
   ['tvL', 'tvR'].forEach((id, i) => {
     const el = $(id); if (i >= eyes.length) return;
-    const fr = running && app.phase === 'use' && yt.view === 'player' && !scare.on ? tvFrame(i) : null;
+    const fr = running && app.phase === 'use' && yt.view === 'player' && !scare.on && !rol.on ? tvFrame(i) : null;
     const vis = fr && !reloc.lost && fr.cx > -eyes[i].w * .6 && fr.cx < eyes[i].w * 1.6 && fr.cy > -H * .6 && fr.cy < H * 1.6;
     el.style.visibility = vis ? 'visible' : 'hidden';
     if (vis) el.style.transform = `translate(${fr.cx - 320}px,${fr.cy - 198.5}px) rotate(${fr.rot}rad) scale(${fr.s * 1.05 / 640})`;
@@ -1003,7 +1157,8 @@ function frame(now) {
         octx.strokeText(msg, cx, H - 30); octx.fillText(msg, cx, H - 30);
       } else {
         const fr = tvFrame(i);
-        if (scare.on) drawScare(octx, eye, now, now / 1000);
+        if (rol.on) drawRol(octx, eye, now, now / 1000);
+        else if (scare.on) drawScare(octx, eye, now, now / 1000);
         else if (reloc.lost) {
           octx.font = '700 14px Rubik,sans-serif'; octx.textAlign = 'center'; octx.lineWidth = 4; octx.strokeStyle = '#000'; octx.fillStyle = '#3ee6ff';
           const t = 'A tela ficou lá na parede. Volte e olhe para ela.'; octx.strokeText(t, cx, H - 28); octx.fillText(t, cx, H - 28);
@@ -1070,7 +1225,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '12';
+const VERSION = '13';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
