@@ -41,13 +41,14 @@ details summary{cursor:pointer;font-weight:600}
 <div class="eye" id="eyeL"><div class="tv" id="tvL"><div class="yt" id="ytL"></div></div></div>
 <div class="eye" id="eyeR"><div class="tv" id="tvR"><div class="yt" id="ytR"></div></div></div>
 <canvas id="over"></canvas>
+<input id="q" type="search" enterkeyhint="search" autocomplete="off" style="position:fixed;left:50%;top:8px;transform:translateX(-50%);width:60%;max-width:420px;z-index:6;font-size:16px;padding:8px 12px;border-radius:20px;border:2px solid #3ee6ff;background:#111;color:#fff;opacity:0;pointer-events:none">
 
 <div id="start">
   <h1>Quarto VR</h1>
   <div class="tag">REALIDADE MISTA · BETA</div>
   <ol>
     <li>Toque em <b>Começar</b>, permita câmera e movimento e <b>coloque o celular deitado no VR Box</b> (tire a tampa da frente para a câmera ver).</li>
-    <li><b>Olhe para uma superfície lisa</b> (mesa ou parede) e fique parado por <b>3 segundos</b>. A tela do YouTube gruda nessa superfície e fica parada lá.</li>
+    <li><b>Olhe para uma superfície lisa</b> (mesa ou parede) e fique parado por <b>8 segundos</b>. A tela do YouTube gruda nessa superfície e fica parada lá.</li>
     <li>Aponte a mão para o vídeo ou botão e <b>faça pinça</b> (encoste o polegar no indicador) para clicar. Para rolar, faça pinça e arraste para cima ou para baixo. Sua mão aparece preta com borda branca.</li>
   </ol>
   <button class="big" id="go">Começar no VR Box</button>
@@ -396,8 +397,9 @@ const maxScroll = () => Math.max(0, Math.ceil(yt.items.length / GRID.cols) * cel
 function click(h) {
   if (!h || h.kind === 'none') return;
   beep();
+  if (yt.view === 'type' && h.kind !== 'search') { yt.view = 'home'; return; }
   if (h.kind === 'video') playVideo(yt.items[h.i]);
-  else if (h.kind === 'search') { yt.view = 'kbd'; }
+  else if (h.kind === 'search') { if (fromTouch) openKeyboard(); else { yt.view = 'type'; toast('Toque na tela do celular para digitar'); } }
   else if (h.kind === 'tab') { yt.tab = h.id; yt.query = ''; loadHome(''); }
   else if (h.kind === 'key') {
     if (h.k === '<') yt.query = yt.query.slice(0, -1);
@@ -412,7 +414,7 @@ function action(id) {
   if (id === 'up') { yt.scroll = clamp(yt.scroll - cellH * 1.5, 0, maxScroll()); return; }
   if (id === 'down') { yt.scroll = clamp(yt.scroll + cellH * 1.5, 0, maxScroll()); return; }
   if (id === 'size') { tv.w = tv.w >= 1.1 ? .4 : +(tv.w + .15).toFixed(2); return; }
-  if (id === 'move') { app.phase = 'scan'; app.prog = 0; app.need = 3; each(q => q.pauseVideo()); toast('Olhe para a nova superfície e fique parado'); return; }
+  if (id === 'move') { app.phase = 'scan'; app.prog = 0; app.need = 8; each(q => q.pauseVideo()); toast('Olhe para a nova superfície e fique parado'); return; }
   if (!p) return;
   try {
     if (id === 'play') { const st = p.getPlayerState(); each(q => st === 1 ? q.pauseVideo() : q.playVideo()); }
@@ -480,50 +482,77 @@ function pinchUp() {
 
 
 /* ---------- lembrar da parede: a tela volta para o mesmo lugar ---------- */
-const rc = document.createElement('canvas'); rc.width = 48; rc.height = 36;
+const rc = document.createElement('canvas'); rc.width = 64; rc.height = 48;
 const rctx = rc.getContext('2d', { willReadFrequently: true });
 const reloc = { tpl: null, last: 0, seen: 0, score: 0, lost: false };
+const PW = 32, PH = 24;            // pedaço da parede guardado (metade da imagem, no centro)
 function grab() {
-  let d; try { rctx.drawImage(video, 0, 0, 48, 36); d = rctx.getImageData(0, 0, 48, 36).data; } catch (e) { return null; }
-  const g = new Float32Array(1728); let m = 0;
-  for (let i = 0, j = 0; i < 1728; i++, j += 4) { g[i] = d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11; m += g[i]; }
-  m /= 1728; let v = 0; for (let i = 0; i < 1728; i++) { g[i] -= m; v += g[i] * g[i]; }
-  v = Math.sqrt(v / 1728) || 1; for (let i = 0; i < 1728; i++) g[i] /= v;
+  let d; try { rctx.drawImage(video, 0, 0, 64, 48); d = rctx.getImageData(0, 0, 64, 48).data; } catch (e) { return null; }
+  const g = new Float32Array(3072);
+  for (let i = 0, j = 0; i < 3072; i++, j += 4) g[i] = d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11;
   return g;
 }
-function rememberWall() { if (camOn && video.readyState >= 2) { reloc.tpl = grab(); reloc.seen = performance.now(); reloc.lost = false; } }
+function rememberWall() {
+  if (!camOn || video.readyState < 2) return;
+  const G = grab(); if (!G) return;
+  const t = new Float32Array(PW * PH); let m = 0;
+  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) { const v = G[(y + 12) * 64 + x + 16]; t[y * PW + x] = v; m += v; }
+  m /= t.length; let n = 0; for (let i = 0; i < t.length; i++) { t[i] -= m; n += t[i] * t[i]; }
+  n = Math.sqrt(n) || 1; for (let i = 0; i < t.length; i++) t[i] /= n;
+  reloc.tpl = t; reloc.seen = performance.now(); reloc.lost = false;
+}
+// procura o pedaço da parede em qualquer lugar da imagem e põe a tela de volta exatamente ali
 function relocate(now) {
-  if (!reloc.tpl || !camOn || app.phase !== 'use' || now - reloc.last < 160) return;
-  if (now - fing.seen < 600) { reloc.seen = now; return; }   // mão na frente da câmera: não confunde com outro lugar
+  if (!reloc.tpl || !camOn || app.phase !== 'use' || now - reloc.last < 150) return;
+  if (now - fing.seen < 600) { reloc.seen = now; return; }   // mão na frente da câmera: espera
   reloc.last = now;
   const C = grab(); if (!C) return;
-  const T = reloc.tpl;
-  let best = -1, bx = 0, by = 0;
-  for (let dy = -14; dy <= 14; dy++) for (let dx = -18; dx <= 18; dx++) {
-    let s = 0, n = 0;
-    const y0 = Math.max(0, -dy), y1 = Math.min(36, 36 - dy), x0 = Math.max(0, -dx), x1 = Math.min(48, 48 - dx);
-    if ((y1 - y0) * (x1 - x0) < 700) continue;          // pelo menos ~40% da imagem em comum
-    for (let y = y0; y < y1; y += 2) { const ro = y * 48, rp = (y + dy) * 48 + dx; for (let x = x0; x < x1; x += 2) { s += T[ro + x] * C[rp + x]; n++; } }
-    s /= n; if (s > best) { best = s; bx = dx; by = dy; }
+  // somas acumuladas para média/variação de cada janela
+  const I = new Float64Array(65 * 49), I2 = new Float64Array(65 * 49);
+  for (let y = 0; y < 48; y++) { let r = 0, r2 = 0; for (let x = 0; x < 64; x++) { const v = C[y * 64 + x]; r += v; r2 += v * v; I[(y + 1) * 65 + x + 1] = I[y * 65 + x + 1] + r; I2[(y + 1) * 65 + x + 1] = I2[y * 65 + x + 1] + r2; } }
+  const box = (A, x, y) => A[(y + PH) * 65 + x + PW] - A[y * 65 + x + PW] - A[(y + PH) * 65 + x] + A[y * 65 + x];
+  const T = reloc.tpl, N = PW * PH;
+  let best = -1, bx = 16, by = 12;
+  for (let py = 0; py <= 48 - PH; py++) for (let px = 0; px <= 64 - PW; px++) {
+    const s = box(I, px, py), s2 = box(I2, px, py), varr = s2 - s * s / N;
+    if (varr < N * 4) continue;                        // janela lisa demais
+    let cr = 0;
+    for (let y = 0; y < PH; y++) { const ro = (py + y) * 64 + px, to = y * PW; for (let x = 0; x < PW; x++) cr += T[to + x] * C[ro + x]; }
+    const ncc = cr / Math.sqrt(varr);
+    if (ncc > best) { best = ncc; bx = px; by = py; }
   }
   reloc.score = best;
-  if (best > .64) {
-    // achou a parede: corrige para a tela ficar exatamente onde estava
-    const c = crop(eyes[0].w), ox = bx * c.vw / 48 * c.k, oy = by * c.vh / 36 * c.k;
+  if (best > .6) {
+    const c = crop(eyes[0].w), ox = (bx - 16) * c.vw / 64 * c.k, oy = (by - 12) * c.vh / 48 * c.k;
     const wantYaw = wrap(tv.yaw - Math.atan(ox / F)), wantPitch = tv.pitch + Math.atan(oy / F);
-    const k = best > .75 ? .5 : .25;
+    const k = best > .75 ? .7 : .35;
     const dyaw = wrap(wantYaw - cam.yaw) * k, dp = (wantPitch - cam.pitch) * k;
     cam.yaw = wrap(cam.yaw + dyaw); cam.tyaw = wrap(cam.tyaw + dyaw); cam.pitch += dp; cam.tpitch += dp;
-    pitchFix += dp;
+    if (!hasTilt) {} 
     reloc.seen = now; reloc.lost = false;
   } else {
-    // olhando para onde a tela deveria estar, mas a parede não aparece: você saiu de perto
     const d = Math.abs(wrap(tv.yaw - cam.yaw)), e = Math.abs(tv.pitch - cam.pitch);
-    if (d < .35 && e < .35 && now - reloc.seen > 1800) reloc.lost = true;
+    if (d < .3 && e < .3 && now - reloc.seen > 2500) reloc.lost = true;
   }
 }
 let pitchFix = 0; window.__vr = { reloc, cam, tv, yt, fing, feed: (x, y, s, ratio) => { const now = performance.now(); fing.seen = now; fing.x = x; fing.y = y; fing.size = s; fing.ratio = ratio; fing.hist.push({ x, y, t: now, s }); while (fing.hist.length > 8) fing.hist.shift(); detectTap(now); } };
 
+
+/* pesquisa com o teclado do próprio celular */
+let fromTouch = false;
+const qEl = $('q');
+function openKeyboard() {
+  yt.view = 'home';
+  qEl.value = yt.query; qEl.style.opacity = '1'; qEl.style.pointerEvents = 'auto';
+  qEl.focus();
+}
+qEl.addEventListener('input', () => { yt.query = qEl.value.slice(0, 60); });
+qEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); qEl.blur(); } });
+qEl.addEventListener('blur', () => {
+  qEl.style.opacity = '0'; qEl.style.pointerEvents = 'none';
+  yt.query = qEl.value.trim().slice(0, 60);
+  loadHome(yt.query);
+});
 /* toque na tela do celular (quando não está no VR Box) */
 let touch = null;
 over.addEventListener('pointerdown', e => {
@@ -546,7 +575,8 @@ over.addEventListener('pointerup', () => {
   const t = touch; touch = null;
   if (t.moved > 8) return;
   if (app.phase === 'scan' && !camOn) { app.prog = app.need; return; }   // teste: pula a espera
-  click(hitAt(t.ex, t.ey));
+  if (yt.view === 'type') { openKeyboard(); return; }        // abre o teclado do celular
+  fromTouch = true; click(hitAt(t.ex, t.ey)); fromTouch = false;
 });
 // mira parada (sem mão)
 let dwell = { key: '', t: 0 };
@@ -627,6 +657,11 @@ function drawScreen(c, fr, cursorP, now) {
     // barra de rolagem
     const ms = maxScroll();
     if (ms > 0) { const vh = BOT - GRID.top, bh = vh * vh / (vh + ms); c.fillStyle = 'rgba(255,255,255,.35)'; rr(c, .49, GRID.top + (vh - bh) * (yt.scroll / ms), .006, bh, .003); c.fill(); }
+    if (yt.view === 'type') {
+      c.fillStyle = 'rgba(0,0,0,.8)'; rr(c, -.4, -.08, .8, .16, .03); c.fill();
+      txt(c, s, 'Toque na tela do celular para digitar', 0, -.02, .03, '#fff', 700, 'center', .76);
+      txt(c, s, 'faça pinça em outro lugar para cancelar', 0, .035, .02, '#aaa', 500, 'center', .76);
+    }
     // teclado
     if (yt.view === 'kbd') {
       c.fillStyle = 'rgba(20,20,20,.97)'; rr(c, -.48, TOP + .085, .96, HN - .1, .02); c.fill();
@@ -769,7 +804,7 @@ async function begin(asMono) {
     camOn = true; srcT = performance.now(); yawSrc = gyro ? 'gyro' : 'flow';
     loadHands();
   } catch (e) { camOn = false; toast('Sem câmera: modo de teste'); }
-  app.phase = 'scan'; app.prog = 0; app.need = 3;
+  app.phase = 'scan'; app.prog = 0; app.need = camOn ? 8 : 3;
   if (mono) tv.w = .42;
   running = true;
   loadHome('');
@@ -782,7 +817,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '8';
+const VERSION = '9';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
