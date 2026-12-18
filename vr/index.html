@@ -6,7 +6,6 @@
 <title>Quarto VR — beta</title>
 <meta name="theme-color" content="#000000">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
 :root{--acc:#3ee6ff;--yt:#ff0033;--ink:#fff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -826,7 +825,7 @@ function droneStart() {
 }
 function droneStop() { for (const n of scare.nodes) { try { n.stop ? n.stop() : n.disconnect(); } catch (e) {} } scare.nodes = []; }
 function scareStart() {
-  unlockAudio(); if (mini.on) miniStop(); if (rol.on) rolStop();
+  unlockAudio();
   each(q => q.pauseVideo());
   Object.assign(scare, { on: true, phase: 'hunt', t0: performance.now(), armAt: performance.now() + 6000 + Math.random() * 8000, yaw: null, said: false, nextWhisper: 0, nextBeat: 0 });
   yt.view = 'home'; droneStart();
@@ -926,13 +925,12 @@ Object.assign(window.__vr || (window.__vr = {}), { scare, scareStart });
 /* ================= ROLETA DO MONSTRO ================= */
 const rol = { on: false, st: 'intro', t: 0, yaw: 0, held: false, ch: 0, bullet: 0, spinT: 0, msg: '', result: '', nextBeat: 0, laughT: 0 };
 function rolStart() {
-  unlockAudio(); each(q => q.pauseVideo()); if (scare.on) scareStop(); if (mini.on) miniStop();
+  unlockAudio(); each(q => q.pauseVideo()); if (scare.on) scareStop();
   Object.assign(rol, { on: true, st: 'intro', t: performance.now(), yaw: cam.yaw, held: false, ch: 0, bullet: Math.floor(Math.random() * 6), result: '', nextBeat: 0 });
   yt.view = 'home'; droneStart(); rolSay('Pegue a arma: faça pinça');
-  clearActors(); rol.actor = actor('monster', 1.95); play(rol.actor, 'idle', .7);
   setTimeout(() => rolLaugh(), 900);
 }
-function rolStop() { rol.on = false; droneStop(); clearActors(); rol.actor = null; }
+function rolStop() { rol.on = false; droneStop(); }
 function rolSay(m) { rol.msg = m; }
 function rolSound(kind) {
   if (!ac) return;
@@ -961,16 +959,6 @@ function rolAction(id) {
 }
 function rolUpdate(now) {
   if (!rol.on) return;
-  if (rol.actor) {
-    let dist = 2.8, fall = 0;
-    if (rol.st === 'lose' || rol.st === 'loseEnd') { dist = 2.8 - Math.min(1, (now - rol.t) / 300) * 2.4; play(rol.actor, 'run', 1.5); }
-    else if (rol.st === 'monHit') { fall = Math.min(1, (now - rol.t) / 500); play(rol.actor, 'sad_pose'); }
-    else if (rol.st === 'mon') play(rol.actor, 'sneak_pose');
-    else if (rol.st === 'toMon') play(rol.actor, 'agree');
-    else play(rol.actor, 'idle', .7);
-    place(rol.actor, rol.yaw, dist); rol.actor.obj.rotation.x = fall * 1.4;
-    rol.actor.obj.visible = rol.st !== 'win';
-  }
   if (now > rol.nextBeat && ['you', 'mon', 'toMon'].includes(rol.st)) { scareSound('beat', 0, rol.st === 'mon' ? .8 : .4); rol.nextBeat = now + (rol.st === 'mon' ? 520 : 900); }
   if (rol.st === 'spin' && now - rol.spinT > 1300) { rol.st = 'you'; rolSay('Aponte para o monstro e faça pinça para atirar'); }
   if (rol.st === 'toMon' && now - rol.t > 1500) { rol.st = 'mon'; rol.t = now; rol.held = false; rolSound('cock'); rolSay('Ele pegou a arma... e está apontando para você'); rolLaugh(); }
@@ -1054,10 +1042,9 @@ function drawRol(c, eye, now, t) {
   if (Math.abs(d) < 1.2 && rol.st !== 'win') {
     const bx = cx + F * Math.tan(d), by = H * .62 + F * Math.tan(cam.pitch + .05), h = H * .42;
     const mode = rol.st === 'mon' ? 'aim' : rol.st === 'toMon' ? 'laugh' : 'idle';
-    if (rol.actor) draw3D(c, eye);
-    else if (rol.st === 'lose' || rol.st === 'loseEnd') { const k = clamp((now - rol.t) / 250, 0, 1); drawBeast(c, bx + (cx - bx) * k, by, h * (1 + k * 1.6), t, 'laugh'); }
-    else if (rol.st === 'monHit' && !rol.actor) { c.globalAlpha = clamp(1 - (now - rol.t) / 1800, 0, 1); drawBeast(c, bx + Math.sin(now * .08) * 8, by + (now - rol.t) * .05, h, t, 'laugh'); c.globalAlpha = 1; }
-    else if (!rol.actor) drawBeast(c, bx, by, h, t, mode);
+    if (rol.st === 'lose' || rol.st === 'loseEnd') { const k = clamp((now - rol.t) / 250, 0, 1); drawBeast(c, bx + (cx - bx) * k, by, h * (1 + k * 1.6), t, 'laugh'); }
+    else if (rol.st === 'monHit') { c.globalAlpha = clamp(1 - (now - rol.t) / 1800, 0, 1); drawBeast(c, bx + Math.sin(now * .08) * 8, by + (now - rol.t) * .05, h, t, 'laugh'); c.globalAlpha = 1; }
+    else drawBeast(c, bx, by, h, t, mode);
     if (rol.st === 'mon') drawRevolver(c, bx + h * .35, by + h * .12, h / 110, Math.PI, 0);   // ele apontando para você
   } else if (rol.st !== 'win' && rol.st !== 'loseEnd') {
     const side = d > 0 ? 1 : -1; c.fillStyle = 'rgba(255,40,40,.9)'; c.beginPath(); c.moveTo(side > 0 ? W2 - 14 : 14, H / 2); c.lineTo(side > 0 ? W2 - 30 : 30, H / 2 - 14); c.lineTo(side > 0 ? W2 - 30 : 30, H / 2 + 14); c.closePath(); c.fill();
@@ -1086,87 +1073,6 @@ function drawRol(c, eye, now, t) {
 
 Object.assign(window.__vr, { rol, rolStart, rolAction });
 setTimeout(() => Object.assign(window.__vr, { mini, miniStart, miniAction }), 0);
-/* ================= PERSONAGENS 3D (three.js) ================= */
-const L3 = { ready: false, loading: false, T: null, SU: null, r: null, scene: null, camera: null, models: {}, actors: new Set(), drawn: false };
-async function load3D() {
-  if (L3.loading || L3.ready) return; L3.loading = true;
-  try {
-    const T = await import('three');
-    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-    L3.SU = await import('three/addons/utils/SkeletonUtils.js');
-    L3.T = T;
-    const r = new T.WebGLRenderer({ alpha: true, antialias: true });
-    r.setPixelRatio(1); r.outputColorSpace = T.SRGBColorSpace; r.setClearColor(0x000000, 0);
-    L3.r = r; L3.scene = new T.Scene();
-    L3.camera = new T.PerspectiveCamera(50, 1, .05, 60); L3.camera.rotation.order = 'YXZ';
-    L3.scene.add(new T.HemisphereLight(0xffffff, 0x3a3a48, 1.8));
-    const d = new T.DirectionalLight(0xffffff, 2.2); d.position.set(1.5, 3, 2); L3.scene.add(d);
-    const ld = new GLTFLoader(), get = u => new Promise((res, rej) => ld.load(u, res, undefined, rej));
-    const names = { zombie: 'models/Soldier.glb', monster: 'models/Xbot.glb', keeper: 'models/RobotExpressive.glb' };
-    await Promise.all(Object.entries(names).map(async ([k, u]) => {
-      try {
-        const g = await get(u);
-        const box = new T.Box3().setFromObject(g.scene), h = box.max.y - box.min.y || 1;
-        g.unit = 1 / h; g.minY = box.min.y;          // para escalar pela altura em metros
-        L3.models[k] = g;
-      } catch (e) {}
-    }));
-    L3.ready = Object.keys(L3.models).length > 0;
-  } catch (e) { L3.ready = false; }
-  L3.loading = false;
-}
-function actor(kind, height) {
-  if (!L3.ready || !L3.models[kind]) return null;
-  const T = L3.T, g = L3.models[kind], obj = L3.SU.clone(g.scene);
-  obj.traverse(m => {
-    if (!m.isMesh) return;
-    m.frustumCulled = false; m.material = m.material.clone();
-    if (kind === 'zombie') { m.material.color.multiply(new T.Color(.55, .72, .45)); if (m.material.emissive) m.material.emissive.set(0x0a1406); }
-    if (kind === 'monster') {
-      if (/joint/i.test(m.material.name || '')) { m.material.color.set(0x330000); m.material.emissive = new T.Color(0xff1414); m.material.emissiveIntensity = 2.2; }
-      else { m.material.color.set(0x0c0c0e); m.material.roughness = .3; m.material.metalness = .7; }
-    }
-  });
-  const holder = new T.Group(); holder.add(obj);
-  obj.scale.setScalar(g.unit * height); obj.position.y = -g.minY * g.unit * height;
-  const sh = new T.Mesh(new T.CircleGeometry(.32 * height / 1.75, 24), new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: .35, depthWrite: false }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = .005; holder.add(sh);
-  const a = { obj: holder, inner: obj, mixer: new T.AnimationMixer(obj), clips: g.animations, kind, act: null };
-  L3.scene.add(holder); L3.actors.add(a);
-  return a;
-}
-function play(a, name, ts = 1, once = false) {
-  if (!a) return;
-  const n = name.toLowerCase(), c = a.clips.find(c => c.name.toLowerCase() === n) || a.clips.find(c => c.name.toLowerCase().includes(n));
-  if (!c) return;
-  const act = a.mixer.clipAction(c);
-  if (a.act === act) return;
-  act.reset(); act.setEffectiveTimeScale(ts); act.setLoop(once ? L3.T.LoopOnce : L3.T.LoopRepeat); act.clampWhenFinished = once; act.fadeIn(.2).play();
-  if (a.act) a.act.fadeOut(.2);
-  a.act = act;
-}
-// coloca o personagem no chão do quarto: direção (yaw), distância e altura do chão em relação aos olhos
-function place(a, yaw, dist, floorY = -1.35, faceYaw = null) {
-  if (!a) return;
-  a.obj.position.set(dist * Math.sin(yaw), floorY, -dist * Math.cos(yaw));
-  a.obj.rotation.y = -(faceYaw ?? yaw);
-}
-function unactor(a) { if (!a) return; L3.scene.remove(a.obj); L3.actors.delete(a); }
-function clearActors() { for (const a of [...L3.actors]) unactor(a); }
-let l3Last = performance.now();
-function render3D(now) {
-  const dt = Math.min(.05, (now - l3Last) / 1000); l3Last = now;
-  L3.drawn = false;
-  if (!L3.ready || !L3.actors.size) return;
-  const r = L3.r, c = L3.camera, ew = Math.round(eyes[0].w), eh = Math.round(H);
-  if (r.domElement.width !== ew || r.domElement.height !== eh) r.setSize(ew, eh, false);
-  c.aspect = ew / eh; c.fov = 2 * Math.atan(H / 2 / F) * 180 / Math.PI; c.updateProjectionMatrix();
-  c.rotation.set(cam.pitch, -cam.yaw, -cam.roll);
-  for (const a of L3.actors) a.mixer.update(dt);
-  r.render(L3.scene, c);
-  L3.drawn = true;
-}
-function draw3D(c, eye) { if (L3.drawn) c.drawImage(L3.r.domElement, 0, 0, eye.w, H); }
 /* ================= 8 MINI-JOGOS NO SEU QUARTO ================= */
 const GAMES = [
   ['scare', 'Desafio do Susto', 'Vire para trás... se tiver coragem'],
@@ -1198,11 +1104,10 @@ function miniStart(id) {
     dur: { baloes: 45, zumbis: 60, frutas: 45, alvos: 40, moedas: 40, penalti: 999, meteoros: 999, genius: 999 }[id] });
   yt.view = 'home';
   if (id === 'genius') { mini.seq = [Math.floor(Math.random() * 4)]; mini.show = performance.now() + 900; }
-  clearActors();
-  if (id === 'penalti') { mini.objs = [{ k: 'keeper', x: 0, dir: 1, actor: actor('keeper', .5) }]; play(mini.objs[0].actor, 'idle'); }
+  if (id === 'penalti') mini.objs = [{ k: 'keeper', x: 0, dir: 1 }];
   toast(GAMES.find(g => g[0] === id)[2]);
 }
-function miniStop() { mini.on = false; clearActors(); }
+function miniStop() { mini.on = false; }
 function tone(f, d = .15, v = .15, type = 'sine') { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g); g.connect(out()); o.start(t); o.stop(t + d + .02); }
 function pop() { tone(600, .08, .2, 'triangle'); setTimeout(() => tone(900, .06, .15, 'triangle'), 40); }
 function boom() { if (!ac) return; const n = Math.floor(ac.sampleRate * .5), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); const s = ac.createBufferSource(); s.buffer = b; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; const g = ac.createGain(); g.gain.value = .8; s.connect(f); f.connect(g); g.connect(out()); s.start(); }
@@ -1242,9 +1147,8 @@ function miniUpdate(now, dt) {
   if (el > mini.dur) return miniOver();
   if (id === 'baloes' && now > mini.nextSpawn) { mini.objs.push({ yaw: mini.yaw0 + rnd(-1, 1), pitch: rnd(-.45, .1), dist: rnd(1.5, 2.6), r: .14, vy: rnd(.06, .12), col: ['#ff4757', '#ffa502', '#2ed573', '#1e90ff', '#ff6bcb'][Math.floor(Math.random() * 5)] }); mini.nextSpawn = now + rnd(500, 1000); }
   if (id === 'baloes') for (const o of mini.objs) o.pitch += o.vy * dt;
-  if (id === 'zumbis' && now > mini.nextSpawn) { const z = { yaw: mini.yaw0 + rnd(-1.4, 1.4), pitch: -.1, dist: rnd(5, 7), r: .3, hp: 2, sp: rnd(.5, .8) + el * .01, actor: actor('zombie', 1.75) }; play(z.actor, 'walk', .8); mini.objs.push(z); mini.nextSpawn = now + Math.max(700, 2200 - el * 30); }
-  if (id === 'zumbis') for (const o of mini.objs) if (o.actor) { place(o.actor, o.yaw, o.dist); if (o.dead) o.actor.obj.rotation.x = -Math.min(1, (now - o.dead) / 350) * 1.5; }
-  if (id === 'zumbis') for (const o of mini.objs) if (!o.dead) { o.dist -= o.sp * dt; o.pitch = o.actor ? Math.atan2(-.35, o.dist) : -.1 - .25 / Math.max(.8, o.dist); if (o.dist < .8) { o.dead = now; mini.lives--; mini.hurt = now; boom(); try { navigator.vibrate(200); } catch (e) {} if (mini.lives <= 0) miniOver(); } }
+  if (id === 'zumbis' && now > mini.nextSpawn) { mini.objs.push({ yaw: mini.yaw0 + rnd(-1.4, 1.4), pitch: -.1, dist: rnd(5, 7), r: .3, hp: 2, sp: rnd(.5, .8) + el * .01 }); mini.nextSpawn = now + Math.max(700, 2200 - el * 30); }
+  if (id === 'zumbis') for (const o of mini.objs) if (!o.dead) { o.dist -= o.sp * dt; o.pitch = -.1 - .25 / Math.max(.8, o.dist); if (o.dist < .8) { o.dead = now; mini.lives--; mini.hurt = now; boom(); try { navigator.vibrate(200); } catch (e) {} if (mini.lives <= 0) miniOver(); } }
   if (id === 'frutas' && now > mini.nextSpawn) { const bomb = Math.random() < .18; mini.objs.push({ yaw: mini.yaw0 + rnd(-.6, .6), pitch: -.7, vp: rnd(1.1, 1.5), vy: rnd(-.15, .15), dist: 1.4, r: bomb ? .1 : .12, bomb, col: ['#ff4757', '#ffa502', '#7bed9f', '#ff6bcb', '#eccc68'][Math.floor(Math.random() * 5)], rot: 0 }); mini.nextSpawn = now + rnd(450, 900); }
   if (id === 'frutas') {
     const sp = fing.hist.length > 1 ? (() => { const a = fing.hist[fing.hist.length - 2], b = fing.hist[fing.hist.length - 1]; return Math.hypot(b.x - a.x, b.y - a.y) / Math.max(16, b.t - a.t) * 1000; })() : 0;
@@ -1262,7 +1166,6 @@ function miniUpdate(now, dt) {
   }
   if (id === 'penalti') {
     const kp = mini.objs.find(o => o.k === 'keeper'); kp.x += kp.dir * dt * (.25 + mini.kicks * .03); if (Math.abs(kp.x) > .2) kp.dir *= -1;
-    if (kp.actor) { const lat = kp.x / .32 * .8; place(kp.actor, mini.yaw0 + Math.atan2(lat, 2.4), Math.hypot(lat, 2.4) - .05, 2.4 * Math.tan(.05) - .275, mini.yaw0); if (mini.msg === 'DEFENDEU!' && now - mini.msgT < 900) play(kp.actor, 'jump'); else play(kp.actor, Math.abs(kp.dir) ? 'running' : 'idle', 1.2); }
     const b = mini.objs.find(o => o.k === 'ball');
     if (b && now - b.t > 700 && !b.done) {
       b.done = true; const gx = wrap(b.ty - mini.yaw0), gy = b.tp + .05;
@@ -1284,7 +1187,7 @@ function miniUpdate(now, dt) {
     if (key !== null && mini.lock && mini.lock.key === key) { if (now - mini.lock.t > 700) { miniAction(aim); mini.lock = { key: -1, t: now }; } }
     else mini.lock = key !== null ? { key, t: now } : null;
   }
-  mini.objs = mini.objs.filter(o => { const keep = !(o.dead && now - o.dead > 400) && !(o.pitch > 1.2) && !(o.pitch < -1.0 && o.vp < 0); if (!keep) unactor(o.actor); return keep; });
+  mini.objs = mini.objs.filter(o => !(o.dead && now - o.dead > 400) && !(o.pitch > 1.2) && !(o.pitch < -1.0 && o.vp < 0));
 }
 function miniHit(x, y) {
   if (mini.end) { for (const b of scareMenu(eyes[0].w)) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { kind: 'mini', id: b.id }; return { kind: 'none' }; }
@@ -1304,7 +1207,6 @@ function drawMini(c, eye, now) {
       const g = c.createRadialGradient(p.x - r * .35, p.y - r * .4, r * .1, p.x, p.y, r * 1.2); g.addColorStop(0, '#fff'); g.addColorStop(.25, o.col); g.addColorStop(1, o.col);
       c.fillStyle = g; c.beginPath(); c.ellipse(p.x, p.y, r, r * 1.2, 0, 0, TAU); c.fill();
     } else if (id === 'zumbis') {
-      if (o.actor) continue;   // zumbi 3D: desenhado pela camada 3D
       const h = r * 3.2; c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(p.x, p.y + h * .55, h * .25, h * .05, 0, 0, TAU); c.fill();
       c.fillStyle = '#2c3e50'; c.fillRect(p.x - h * .12, p.y + h * .05, h * .24, h * .5);
       c.fillStyle = '#5e4d36'; c.fillRect(p.x - h * .17, p.y - h * .3, h * .34, h * .38);
@@ -1340,11 +1242,10 @@ function drawMini(c, eye, now) {
       const s = gp.s, gw = 1.6 * s, gh = .55 * s, gx = gp.x - gw / 2, gy = gp.y - gh / 2;
       c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1; for (let x = gx; x <= gx + gw; x += gw / 14) { c.beginPath(); c.moveTo(x, gy); c.lineTo(x, gy + gh); c.stroke(); } for (let y = gy; y <= gy + gh; y += gh / 5) { c.beginPath(); c.moveTo(gx, y); c.lineTo(gx + gw, y); c.stroke(); }
       c.strokeStyle = '#fff'; c.lineWidth = Math.max(4, s * .03); c.beginPath(); c.moveTo(gx, gy + gh); c.lineTo(gx, gy); c.lineTo(gx + gw, gy); c.lineTo(gx + gw, gy + gh); c.stroke();
-      draw3D(c, eye);
       const kx = gp.x + kp.x / .32 * gw / 2, kh = gh * .8;
-      if (!kp.actor) { c.fillStyle = '#b6ff3b'; c.fillRect(kx - kh * .14, gy + gh - kh * .8, kh * .28, kh * .42); c.fillStyle = '#111'; c.fillRect(kx - kh * .11, gy + gh - kh * .38, kh * .22, kh * .38);
+      c.fillStyle = '#b6ff3b'; c.fillRect(kx - kh * .14, gy + gh - kh * .8, kh * .28, kh * .42); c.fillStyle = '#111'; c.fillRect(kx - kh * .11, gy + gh - kh * .38, kh * .22, kh * .38);
       c.fillStyle = '#8d5a3b'; c.beginPath(); c.arc(kx, gy + gh - kh * .9, kh * .1, 0, TAU); c.fill();
-      c.strokeStyle = '#b6ff3b'; c.lineWidth = kh * .07; c.beginPath(); c.moveTo(kx - kh * .13, gy + gh - kh * .75); c.lineTo(kx - kh * .32, gy + gh - kh * .9); c.moveTo(kx + kh * .13, gy + gh - kh * .75); c.lineTo(kx + kh * .32, gy + gh - kh * .9); c.stroke(); }
+      c.strokeStyle = '#b6ff3b'; c.lineWidth = kh * .07; c.beginPath(); c.moveTo(kx - kh * .13, gy + gh - kh * .75); c.lineTo(kx - kh * .32, gy + gh - kh * .9); c.moveTo(kx + kh * .13, gy + gh - kh * .75); c.lineTo(kx + kh * .32, gy + gh - kh * .9); c.stroke();
     }
     const b = mini.objs.find(o => o.k === 'ball');
     const bp = b ? (() => { const k = Math.min(1, (now - b.t) / 700), tp = wp(b.ty, b.tp, 2.4); if (!tp) return null; return { x: cx + (tp.x - cx) * k, y: H * .88 + (tp.y - H * .88) * k - Math.sin(k * Math.PI) * 40, r: 26 - 18 * k }; })() : { x: cx, y: H * .88, r: 26 };
@@ -1363,7 +1264,6 @@ function drawMini(c, eye, now) {
     }
     c.font = '700 14px Rubik,sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(showing ? 'Preste atenção...' : 'Sua vez: repita as cores', cx, H - 24);
   }
-  if (id === 'zumbis') draw3D(c, eye);
   if (id === 'zumbis') for (const o of mini.objs) { if (o.dead || wp(o.yaw, o.pitch, o.dist)) continue; const d = wrap(o.yaw - cam.yaw), side = d > 0 ? 1 : -1, x = side > 0 ? W2 - 16 : 16, a = clamp(1 - o.dist / 7, .3, 1); c.fillStyle = `rgba(255,50,50,${a})`; c.beginPath(); c.moveTo(x + side * 8, H / 2); c.lineTo(x - side * 10, H / 2 - 14); c.lineTo(x - side * 10, H / 2 + 14); c.closePath(); c.fill(); }
   if (mini.hurt && now - mini.hurt < 300) { c.fillStyle = 'rgba(200,0,0,.35)'; c.fillRect(0, 0, W2, H); }
   // placar
@@ -1508,7 +1408,6 @@ function frame(now) {
     const handOn = now - fing.seen < 300;
     const cursor = handOn ? { x: fing.x, y: fing.y } : { x: eyes[0].w / 2, y: H / 2 };
     const prog = 0;
-    render3D(now);
     const fr0 = tvFrame(0), cursorP = fr0 ? fr0.unmap(cursor.x, cursor.y) : null;
     cursorNow = cursor;
     eyes.forEach((eye, i) => {
@@ -1588,7 +1487,6 @@ async function begin(asMono) {
   running = true;
   loadHome('');
   ensureApi();
-  load3D();
 }
 try { $('key').value = localStorage.getItem('vr-key') || ''; $('cid').value = clientId; } catch (e) {}
 $('login').addEventListener('click', login);
@@ -1597,7 +1495,7 @@ $('mono').addEventListener('click', () => begin(true));
 requestAnimationFrame(frame);
 
 /* atualização automática */
-const VERSION = '18';
+const VERSION = '17';
 fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
   const m = t.match(/const VERSION = '(\d+)'/);
   if (m && m[1] !== VERSION) location.replace(location.pathname + '?v=' + m[1]);
