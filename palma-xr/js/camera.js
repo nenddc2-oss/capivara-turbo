@@ -50,3 +50,6 @@ export function mede(fonte,t){fg.drawImage(fonte,0,0,fw,fh);const d=fg.getImageD
  const R=7,a=jan(18,24,10,16,R),b=jan(32,24,12,16,R),c=jan(46,24,10,16,R),u=jan(32,16,16,8,R),e=jan(32,32,16,8,R);
  F.dx=b[0];F.dy=b[1];F.zoom=((a[0]-c[0])/28+(u[1]-e[1])/16)/2; // >0: a imagem abre, a pessoa vai para a frente
  const f=foco();F.ang=[Math.atan(F.dx*C.vw/fw/f),Math.atan(F.dy*C.vh/fh/f)];F.t=t;return F}
+
+/* lanterna do celular: ajuda a câmera a ver a mão no escuro */
+export async function lanterna(v){try{const t=video.srcObject?.getVideoTracks?.()[0];if(!t?.getCapabilities?.().torch)return false;await t.applyConstraints({advanced:[{torch:v}]});C.torch=v;return true}catch{return false}}

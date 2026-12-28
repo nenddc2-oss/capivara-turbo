@@ -1,7 +1,7 @@
 /* lugares: o quarto de verdade pela câmera, ou um cenário desenhado */
 import * as T from 'three';
 import{cena,luz,V,cfg,salva,PI,TAU,quadro,lim,mix,rnd}from'./nucleo.js';
-import{C,fundo}from'./camera.js';
+import{C,fundo}from'./camera.js';import{sala,passo as passoSala}from'./sala.js';
 export const CH=-1.5;const pai=new T.Group();cena.add(pai);
 const U={t:{value:0}};
 const ceu=(frag)=>{const m=new T.Mesh(new T.SphereGeometry(90,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:U,vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform float t;varying vec3 d;
@@ -13,6 +13,7 @@ void main(){vec3 v=normalize(d);vec3 c;${frag}gl_FragColor=vec4(lin(clamp(c,0.,1
 const mad=(c1,c2,w=1024,h=1024,tab=8)=>{const q=quadro(w,h),g=q.g;for(let i=0;i<tab;i++){const y=i*h/tab,s=rnd(.86,1.08);let x=-rnd(w*.6);while(x<w){const l=rnd(w*.45,w*.8);g.fillStyle=c1;g.fillRect(x,y,l,h/tab);g.globalAlpha=1-s*.8+.1;g.fillStyle=c2;g.fillRect(x,y,l,h/tab);for(let k=0;k<46;k++){g.globalAlpha=rnd(.03,.13);g.fillStyle=Math.random()<.7?c2:'#fff';g.fillRect(x+rnd(l),y+rnd(h/tab),rnd(40,300),rnd(1,3))}g.globalAlpha=.6;g.fillStyle='rgba(0,0,0,.65)';g.fillRect(x+l-2,y,3,h/tab);x+=l}g.globalAlpha=.6;g.fillStyle='rgba(0,0,0,.7)';g.fillRect(0,y,w,3);g.globalAlpha=1}q.t.wrapS=q.t.wrapT=T.RepeatWrapping;q.t.needsUpdate=true;return q.t};
 const caixa=(g,m,x,y,z,a,b,c,ry=0)=>{const q=new T.Mesh(new T.BoxGeometry(a,b,c),m);q.position.set(x,y,z);q.rotation.y=ry;g.add(q);return q};
 export const CEN={
+ sala:{nome:'Sala do Mirante',sub:'lareira, rede e a baía no fim da tarde',cor:['#ff9a5a','#3a2350'],luz:[.62,.35,0xffc7a0,0x6a4a3a],faz(g){sala(g,{ceu,mad})}},
  quarto:{nome:'Seu quarto',sub:'a câmera mostra tudo em volta',cor:['#6b7280','#374151'],luz:[1.5,2]},
  orbita:{nome:'Órbita',sub:'uma nave com janela para a Terra',cor:['#0b1a3a','#3aa0ff'],luz:[1.1,2.2,0xbfd8ff],faz(g){
    g.add(ceu(`c=vec3(.004,.006,.014);float s=es(v,46.,.955)+es(v.zxy,90.,.965)*.7;c+=s*vec3(.95,.97,1.);c+=vec3(.05,.03,.09)*fb(v.xy*3.+v.z)*smoothstep(-.2,.8,v.y);
@@ -45,11 +46,11 @@ export const CEN={
    const c=new T.Mesh(new T.PlaneGeometry(6,6),new T.MeshStandardMaterial({map:q.t,roughness:.3,metalness:.3}));c.rotation.x=-PI/2;c.position.y=CH;g.add(c);const b=new T.MeshStandardMaterial({color:0x231d33,roughness:.6}),r=new T.MeshBasicMaterial({color:0xff3fa4}),a=new T.MeshBasicMaterial({color:0x35e6ff});for(let i=0;i<4;i++){const k=new T.Group();caixa(k,b,0,CH+.4,-3,6.1,.8,.16);caixa(k,i%2?r:a,0,CH+.83,-3,6.1,.035,.05);k.rotation.y=i*PI/2;g.add(k)}
    const v=new T.MeshStandardMaterial({color:0x3d8a4a,roughness:.8,side:T.DoubleSide});for(const s of[-1,1]){const p=new T.Group();const va=new T.Mesh(new T.CylinderGeometry(.24,.18,.45,24),b);va.position.y=CH+.22;p.add(va);for(let i=0;i<9;i++){const f=new T.Mesh(new T.PlaneGeometry(.12,.95,1,6),v);const P=f.geometry.attributes.position;for(let j=0;j<P.count;j++){const t=P.getY(j)/.95+.5;P.setZ(j,t*t*.35);P.setX(j,P.getX(j)*Math.sin(t*2.6+.3))}f.geometry.translate(0,.47,0);f.geometry.computeVertexNormals();f.position.y=CH+.42;f.rotation.y=i*TAU/9;p.add(f)}p.position.set(s*2.3,0,-2.2);g.add(p)}}},
 };
-export const CORDEM=['quarto','orbita','praia','neon'];
+export const CORDEM=['sala','quarto','orbita','praia','neon'];
 const feito={};export const est={atual:'',escondido:false};
 export function poe(id,grava=true){if(!CEN[id])id='quarto';if(grava){cfg.cenario=id;salva()}est.atual=id;for(const k in feito)feito[k].visible=k===id&&!est.escondido;if(CEN[id].faz&&!feito[id]){const g=feito[id]=new T.Group();CEN[id].faz(g);pai.add(g);g.visible=!est.escondido}ilumina(...CEN[id].luz)}
 export function ilumina(c,s,cor=0xffffff,ch=0x8a8478){luz.ceu.intensity=c;luz.ceu.color.set(cor);luz.ceu.groundColor.set(ch);luz.sol.intensity=s;luz.sol.color.set(cor)}
 /* a casa e os jogos grandes escondem o cenário */
 export function esconde(v){est.escondido=v;for(const k in feito)feito[k].visible=!v&&k===est.atual;if(!v)ilumina(...CEN[est.atual].luz)}
 export const passa=()=>est.atual==='quarto'&&!est.escondido&&C.ligada;
-export function passo(t){U.t.value=t/1000;fundo.visible=passa()}
+export function passo(t){U.t.value=t/1000;if(est.atual==='sala'&&!est.escondido)passoSala(t);fundo.visible=passa()}

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101216"><meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23d6ff3f'/%3E%3Cpath d='M20 34V20M28 34V13M36 34V12M44 34V18M20 34v6c0 9 5 13 12 13s12-5 12-15v-4M20 40l-8-8' stroke='%2312150a' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script>addEventListener('error',e=>{window.__e=(window.__e||'')+'\n'+(e.message||'')+' '+String(e.filename||e.target?.src||'').split('/').pop()+':'+(e.lineno||'');if(/teste/.test(location.search)){const p=document.getElementById('st');if(p)p.textContent=window.__e}},true)</script>
-<script type="importmap">{"imports":{"three":"./lib/three.js","./js/arsenal.js":"./js/arsenal.js?v=1228023826","./js/cabeca.js":"./js/cabeca.js?v=1228023826","./js/camera.js":"./js/camera.js?v=1228023826","./js/cenarios.js":"./js/cenarios.js?v=1228023826","./js/gente.js":"./js/gente.js?v=1228023826","./js/jogos.js":"./js/jogos.js?v=1228023826","./js/jogos/anda.js":"./js/jogos/anda.js?v=1228023826","./js/jogos/base.js":"./js/jogos/base.js?v=1228023826","./js/jogos/casa.js":"./js/jogos/casa.js?v=1228023826","./js/jogos/ilha.js":"./js/jogos/ilha.js?v=1228023826","./js/jogos/massa.js":"./js/jogos/massa.js?v=1228023826","./js/jogos/papo.js":"./js/jogos/papo.js?v=1228023826","./js/jogos/rabiola.js":"./js/jogos/rabiola.js?v=1228023826","./js/maos.js":"./js/maos.js?v=1228023826","./js/medidor.js":"./js/medidor.js?v=1228023826","./js/nucleo.js":"./js/nucleo.js?v=1228023826","./js/paginas.js":"./js/paginas.js?v=1228023826","./js/passos.js":"./js/passos.js?v=1228023826","./js/pecas.js":"./js/pecas.js?v=1228023826","./js/pele.js":"./js/pele.js?v=1228023826","./js/principal.js":"./js/principal.js?v=1228023826","./js/tela.js":"./js/tela.js?v=1228023826","./js/visor.js":"./js/visor.js?v=1228023826","./js/voz.js":"./js/voz.js?v=1228023826","./js/youtube.js":"./js/youtube.js?v=1228023826"}}</script>
+<script type="importmap">{"imports":{"three":"./lib/three.js","./js/anel.js":"./js/anel.js?v=1228024930","./js/arsenal.js":"./js/arsenal.js?v=1228024930","./js/cabeca.js":"./js/cabeca.js?v=1228024930","./js/camera.js":"./js/camera.js?v=1228024930","./js/cenarios.js":"./js/cenarios.js?v=1228024930","./js/gente.js":"./js/gente.js?v=1228024930","./js/jogos.js":"./js/jogos.js?v=1228024930","./js/jogos/anda.js":"./js/jogos/anda.js?v=1228024930","./js/jogos/base.js":"./js/jogos/base.js?v=1228024930","./js/jogos/casa.js":"./js/jogos/casa.js?v=1228024930","./js/jogos/ilha.js":"./js/jogos/ilha.js?v=1228024930","./js/jogos/massa.js":"./js/jogos/massa.js?v=1228024930","./js/jogos/papo.js":"./js/jogos/papo.js?v=1228024930","./js/jogos/rabiola.js":"./js/jogos/rabiola.js?v=1228024930","./js/lados.js":"./js/lados.js?v=1228024930","./js/maos.js":"./js/maos.js?v=1228024930","./js/medidor.js":"./js/medidor.js?v=1228024930","./js/nucleo.js":"./js/nucleo.js?v=1228024930","./js/paginas.js":"./js/paginas.js?v=1228024930","./js/passos.js":"./js/passos.js?v=1228024930","./js/pecas.js":"./js/pecas.js?v=1228024930","./js/pele.js":"./js/pele.js?v=1228024930","./js/principal.js":"./js/principal.js?v=1228024930","./js/sala.js":"./js/sala.js?v=1228024930","./js/tela.js":"./js/tela.js?v=1228024930","./js/visor.js":"./js/visor.js?v=1228024930","./js/voz.js":"./js/voz.js?v=1228024930","./js/youtube.js":"./js/youtube.js?v=1228024930"}}</script>
 <style>
 @font-face{font-family:Outfit;src:url(dados/outfit.woff2) format('woff2');font-weight:100 900}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
@@ -15,7 +15,8 @@ html,body{margin:0;height:100%;background:#000;color:#f4f5f7;font:17px/1.45 Outf
 #gl{position:fixed;inset:0;width:100%;height:100%;z-index:2;touch-action:none}
 .olho{position:fixed;overflow:hidden;z-index:1;pointer-events:none;display:none}
 .olho>div{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;background:#000}
-#ini{position:fixed;inset:0;z-index:9;overflow:auto;touch-action:pan-y;background:#101216;display:grid;align-content:center;justify-items:center;padding:calc(env(safe-area-inset-top) + 22px) 22px calc(env(safe-area-inset-bottom) + 22px);transition:opacity .4s}
+#bri{position:fixed;inset:0;z-index:3;background:#000;opacity:0;pointer-events:none}
+#ini{position:fixed;inset:0;z-index:9;overflow:auto;touch-action:pan-y;background:radial-gradient(120% 90% at 20% 0,#1d2027,#08090b 62%);display:grid;align-content:center;justify-items:center;padding:calc(env(safe-area-inset-top) + 22px) 22px calc(env(safe-area-inset-bottom) + 22px);transition:opacity .4s}
 .on #ini{opacity:0;pointer-events:none}
 #cx{width:min(100%,860px);display:grid;gap:22px 44px;align-items:center}
 @media(orientation:landscape){#cx{grid-template-columns:minmax(0,.8fr) minmax(0,1fr)}}
@@ -23,10 +24,10 @@ html,body{margin:0;height:100%;background:#000;color:#f4f5f7;font:17px/1.45 Outf
 @media(orientation:landscape){#capa{max-height:78vh}}
 h1{font-size:clamp(44px,11vw,72px);line-height:.95;margin:0 0 10px;font-weight:800;letter-spacing:-.02em}
 p{margin:0 0 18px;color:#b7bdca;max-width:44ch}
-button{font:600 19px/1.15 Outfit,system-ui,sans-serif;border:0;border-radius:18px;min-height:62px;width:100%;padding:10px 20px;margin:0 0 11px;cursor:pointer;color:#f4f5f7;background:#2a2e39;text-align:left}
+button{font:600 19px/1.15 Outfit,system-ui,sans-serif;border:0;border-radius:18px;min-height:62px;width:100%;padding:10px 20px;margin:0 0 11px;cursor:pointer;color:#f4f5f7;background:#1a1d24;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16);text-align:center}
 button small{display:block;font-weight:400;font-size:14.5px;opacity:.72;margin-top:3px}
-button.a{background:#d6ff3f;color:#12150a}
-button.c{background:none;min-height:46px;font-size:16px;color:#b7bdca;text-decoration:underline;text-underline-offset:4px;text-align:center}
+button.a{background:#d6ff3f;color:#12150a;box-shadow:none}
+button.c{background:none;box-shadow:none;min-height:46px;font-size:16px;color:#b7bdca;text-decoration:underline;text-underline-offset:4px;text-align:center}
 button.c.dest{background:#d6ff3f;color:#12150a;text-decoration:none}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .indo button{opacity:.35;pointer-events:none}
@@ -36,14 +37,14 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #txt input{flex:1;max-width:640px;font:500 18px Outfit,system-ui,sans-serif;min-height:52px;border-radius:16px;border:2px solid #474d5b;background:#1b1e26;color:#fff;padding:8px 18px;-webkit-user-select:text;user-select:text}#txt button{width:auto;min-height:52px;margin:0;text-align:center}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #sair{position:fixed;right:10px;top:10px;z-index:8;width:46px;height:46px;border-radius:50%;border:0;background:rgba(20,22,28,.7);color:#fff;font:700 20px Outfit,system-ui;display:none}.on#sair{display:block}.vr #sair{display:none}#solta{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:8;padding:14px 26px;border-radius:30px;border:0;background:#d6ff3f;color:#12150a;font:700 18px Outfit,system-ui;display:none}
-#vx,#vg{position:fixed;top:calc(env(safe-area-inset-top) + 14px);z-index:8;width:54px;min-height:54px;height:54px;padding:13px;margin:0;border-radius:50%;background:none;display:none}#vx{left:calc(env(safe-area-inset-left) + 14px)}#vg{right:calc(env(safe-area-inset-right) + 14px)}#vx svg,#vg svg{width:28px;height:28px;display:block}.vr.on #vx,.vr.on #vg{display:block}
+#vx,#vg{position:fixed;top:calc(env(safe-area-inset-top) + 14px);z-index:8;width:54px;min-height:54px;height:54px;padding:13px;margin:0;border-radius:50%;background:none;box-shadow:none;display:none}#vx{left:calc(env(safe-area-inset-left) + 14px)}#vg{right:calc(env(safe-area-inset-right) + 14px)}#vx svg,#vg svg{width:28px;height:28px;display:block}.vr.on #vx,.vr.on #vg{display:block}
 #vt{position:fixed;left:50%;bottom:0;width:2px;height:35%;transform:translateX(-50%);background:#a9a9a9;z-index:7;display:none;pointer-events:none}
 #vp{position:fixed;z-index:9;right:14px;top:76px;width:min(560px,calc(100vw - 28px));max-height:calc(100vh - 90px);overflow:auto;touch-action:pan-y;background:#181b22;border-radius:22px;padding:16px 20px;display:none}.vr #vp.ab{display:block}
 #vp label{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 58px;gap:14px;align-items:center;padding:7px 0;font-size:17px;font-weight:600}#vp small{display:block;font-weight:400;font-size:13.5px;color:#b7bdca;line-height:1.25}#vp b{text-align:right;font-variant-numeric:tabular-nums}#vp input{width:100%;height:36px;accent-color:#d6ff3f;margin:0}#vp button{min-height:44px;font-size:16px;margin:0;padding:6px 16px;text-align:center}#v-traco{grid-column:2/4}#v-traco[aria-pressed=true]{background:#d6ff3f;color:#12150a}#vp div{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:10px}
 </style></head><body>
 <video id="cam" playsinline muted autoplay></video>
 <div class="olho" id="oE"><div id="vE"></div></div><div class="olho" id="oD"><div id="vD"></div></div>
-<canvas id="gl"></canvas>
+<canvas id="gl"></canvas><i id="bri"></i>
 <button id="vx" aria-label="Sair do modo óculos"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button><button id="vg" aria-label="Ajustes do óculos"><svg viewBox="0 0 24 24" fill="#fff"><path fill-rule="evenodd" d="M10.2 2h3.6l.5 2.6 1.7.7 2.2-1.5 2.5 2.5-1.5 2.2.7 1.7 2.6.5v3.6l-2.6.5-.7 1.7 1.5 2.2-2.5 2.5-2.2-1.5-1.7.7-.5 2.6h-3.6l-.5-2.6-1.7-.7-2.2 1.5-2.5-2.5 1.5-2.2-.7-1.7L2 14.3v-3.6l2.6-.5.7-1.7-1.5-2.2 2.5-2.5L8.500 5.300l1.200-.700zM12 8.500a3.700 3.700 0 100 7.400 3.700 3.700 0 000-7.400z"/></svg></button><i id="vt"></i><section id="vp" aria-label="Ajustes do óculos"></section><button id="sair" aria-label="Pausar">II</button><button id="solta">Soltar</button>
 <form id="txt"><input id="tx" autocomplete="off" enterkeyhint="search"><button class="a" type="submit">Pronto</button></form>
 <main id="ini"><div id="cx"><img id="capa" src="dados/capa.webp" alt="Uma mão com os ossos aparecendo, dentro de uma mão transparente"><div>
@@ -51,8 +52,9 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 <button class="a" id="mao">Começar<small>celular na mão, câmera de trás livre</small></button>
 <button id="vr">Usar no óculos VR<small>deixe a câmera de trás descoberta</small></button>
 <div id="st" role="status"></div><div id="bb"><div id="bp"></div></div>
+<button id="test">Testar as mãos<small>4 passos rápidos para a câmera entender você</small></button>
 <button class="c" id="dedo">Testar sem câmera, com o dedo</button></div></div></main>
 <script type="module">import "./js/principal.js"</script>
 <noscript>Este app precisa de JavaScript.</noscript>
-<script id="ver">/* sempre a versão mais nova */const VER='1228023826';fetch('./?nc='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=/const VER='(\d+)'/.exec(t);if(m&&m[1]>VER&&!document.body.classList.contains('on')&&!/v=/.test(location.search))location.replace('./?v='+m[1])}).catch(()=>{})</script>
+<script id="ver">/* sempre a versão mais nova */const VER='1228024930';fetch('./?nc='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=/const VER='(\d+)'/.exec(t);if(m&&m[1]>VER&&!document.body.classList.contains('on')&&!/v=/.test(location.search))location.replace('./?v='+m[1])}).catch(()=>{})</script>
 </body></html>
