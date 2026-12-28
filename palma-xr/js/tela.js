@@ -5,7 +5,7 @@ import{M}from'./maos.js';
 import{yawDe,pitchDe,K}from'./cabeca.js';
 export const LG=1280,AL=800,COR={fundo:'#14161c',cart:'#23262f',cart2:'#30343f',txt:'#f4f5f7',fraco:'#a3a9b6',des:'#d6ff3f',tinta:'#12150a',per:'#ff5c5c'};
 const v3=()=>new T.Vector3();
-export const TV={g:new T.Group(),w:1.6,h:1,yaw:0,pitch:-.02,dist:1.75,alvo:{yaw:0,pitch:-.02,dist:1.75,esc:1},esc:1,pag:'inicio',suja:true,paginas:{},pego:null,aviso:'',avisoT:0,jogo:null,visivel:true,rola:0,dados:{}};
+export const TV={g:new T.Group(),w:1.6,h:1,yaw:0,pitch:-.02,dist:1.75,alvo:{yaw:0,pitch:-.02,dist:1.75,esc:1},esc:1,braco:.58,pag:'inicio',suja:true,paginas:{},pego:null,aviso:'',avisoT:0,jogo:null,visivel:true,rola:0,dados:{}};
 cena.add(TV.g);
 /* ---- superfícies ---- */
 const P=quadro(LG,AL),Dk=quadro(1120,150),Br=quadro(256,32,false),St=quadro(420,72);
@@ -117,31 +117,32 @@ export const usaMira={on:false,t:0,id:'',p:0};
 const anel=new T.Mesh(new T.RingGeometry(.018,.024,40,1,PI/2,TAU),new T.MeshBasicMaterial({color:0xd6ff3f,transparent:true,depthTest:false,side:T.DoubleSide}));anel.renderOrder=51;anel.visible=false;TV.g.add(anel);
 
 export function passo(t,dt){const a=TV.alvo;const v=TV.pego?22:14;TV.yaw+=volta(a.yaw-TV.yaw)*(1-Math.exp(-v*dt));TV.pitch=ap(TV.pitch,a.pitch,v,dt);TV.dist=ap(TV.dist,a.dist,v*.7,dt);TV.esc=ap(TV.esc,a.esc,v,dt);
- const c=Math.cos(TV.pitch);TV.g.position.set(-Math.sin(TV.yaw)*c,Math.sin(TV.pitch),-Math.cos(TV.yaw)*c).multiplyScalar(TV.dist).add(TV.ancora||cabeca.position);TV.g.rotation.set(TV.pitch,TV.yaw,0,'YXZ');TV.g.scale.setScalar(TV.esc);TV.g.visible=TV.visivel;TV.g.updateMatrixWorld(true);
+ const c=Math.cos(TV.pitch);/* o painel mora ao alcance do braço: mesma imagem na vista, só que perto, logo atrás da ponta do dedo */{let z=0;for(const m of M)if(m.vis&&!m.toca.on&&m.toca.ap>.9)z=Math.max(z,m.p[8].distanceTo(cabeca.position));if(z)TV.braco=ap(TV.braco,lim(z*1.09,.46,.74),.7,dt)}const F_=TV.perto=TV.braco/TV.dist;TV.g.position.set(-Math.sin(TV.yaw)*c,Math.sin(TV.pitch),-Math.cos(TV.yaw)*c).multiplyScalar(TV.braco).add(TV.ancora||cabeca.position);TV.g.rotation.set(TV.pitch,TV.yaw,0,'YXZ');TV.g.scale.setScalar(TV.esc*F_);TV.g.visible=TV.visivel;TV.g.updateMatrixWorld(true);
  let bE='',dH='';const antes=pon.map(p=>p.area?.id+(p.baixo?1:0)).join();
  // mãos
  for(const p of pon){if(p.tipo!=='mao')continue;const m=p.m,on=m.vis&&!m.oculta&&!m.ocupada&&TV.visivel&&!TV.surda;if(p.on&&!on)p.sumiu=performance.now();p.on=on;if(!on){if(!TV.pego||TV.pego.p!==p)p.baixo=false;p.pt=0;continue}
   // quando os dedos começam a fechar, a mira segura no lugar
-  if(!p.d0)p.d0=m.dir.clone();const v=m.pinca?26:m.pincaV<.45?5:m.pincaV<.62?13:40;p.d0.lerp(m.dir,1-Math.exp(-v*dt)).normalize();p.dir.copy(p.d0);p.novo=m.pinca}
+  const tc=m.toca,cai=(p.pv0??m.pincaV)-m.pincaV;p.pv0=ap(p.pv0??m.pincaV,m.pincaV,9,dt);if(!p.d0)p.d0=m.dirP.clone();const v=m.pinca?26:tc.on?14:tc.f>.12?3:m.pincaV<.45?5:m.pincaV<.62||cai>.1&&m.pincaV<.95?9:40;p.d0.lerp(m.dirP,1-Math.exp(-v*dt)).normalize();p.dir.copy(p.d0);p.novo=m.pinca||tc.on;p.dedo=tc.on&&!m.pinca}
  {const p=pon[3],y=usaMira.on&&!pon[0].on&&!pon[1].on&&TV.visivel;p.on=y;if(y){p.dir.set(0,0,-1).applyQuaternion(cabeca.quaternion);p.novo=false}else usaMira.p=0}
  parado.p=0;const rolaT=TV.rolaMax>0;for(const L of lados)L.k2='';
  for(const p of pon){if(!p.on){p.area=null;p.no='';p.cur.visible=false;continue}
   const mao=p.tipo==='mao',tq=p.tipo==='toque';if(tq){p.novo=p.ap||p.fila;p.fila=false}const era=p.baixo;p.no=onde(p);const nl=p.no==='lado',rola=rolaT&&!nl;
   if(!p.baixo||p.tipo==='mira'){const ar=p.no==='painel'||nl?acha(p):null;if(ar&&ar.id!==p.area?.id&&!tq)som.passa();p.area=ar;p.bt=p.no==='dock'?dockEm(p):null}
-  if(mao&&!p.baixo){p.hist.push({t,no:p.no,id:p.area?.id,bt:p.bt?.id});while(p.hist.length&&t-p.hist[0].t>260)p.hist.shift()}
+  if(mao&&!p.baixo){p.hist.push({t,no:p.no,id:p.area?.id,bt:p.bt?.id});while(p.hist.length&&t-p.hist[0].t>620)p.hist.shift()}
   if(p.novo&&!era){p.baixo=true;p.solto=false;p.t0=t;p.pt=0;
    // vale o botão que estava na mira um instante antes: fechar os dedos sempre mexe a mão
-   if(mao&&!p.area&&!p.bt&&p.no!=='barra'){const h=[...p.hist].reverse().find(h=>h.id||h.bt||h.no==='barra');if(h){if(h.id){p.area=areas.find(a=>a.id===h.id)||null;p.no='painel';if(!p.area)for(const L of lados){const a=L.on&&L.areas.find(a=>a.id===h.id);if(a){p.area=a;p.no='lado';p.lado=L}}}else if(h.bt){p.bt=LD.find(b=>b.id===h.bt);p.no='dock'}else p.no='barra'}}
+   /* no toque, vale o que estava debaixo do dedo antes de ele começar a empurrar */const tb=p.dedo?p.m.toca.b?.t:0;if(tb){const h=p.hist.find(h=>h.t>=tb-20);if(h&&(h.id!==p.area?.id||h.bt!==p.bt?.id)){p.area=null;p.bt=null;p.hist=[h]}}
+   if(mao&&!p.area&&!p.bt&&p.no!=='barra'){const h=[...p.hist].reverse().find(h=>(tb||t-h.t<260)&&(h.id||h.bt||h.no==='barra'));if(h){if(h.id){p.area=areas.find(a=>a.id===h.id)||null;p.no='painel';if(!p.area)for(const L of lados){const a=L.on&&L.areas.find(a=>a.id===h.id);if(a){p.area=a;p.no='lado';p.lado=L}}}else if(h.bt){p.bt=LD.find(b=>b.id===h.bt);p.no='dock'}else p.no='barra'}}
    p.x0=p.x;p.y0=p.y;p.yl=p.y;p.mov=0;if((p.no==='barra'||p.no==='canto')&&!TV.pego)comeca(p,p.no);else if(p.area?.ja){p.area.fn?.(p);p.solto=true}else if(p.area?.puxa){}else if((p.area||p.bt)&&!(rola&&p.area)){p.solto=true;aperta(p)}}
   else if(p.novo&&era){if(p.no==='painel'||p.no==='lado'){p.mov=Math.max(p.mov,Math.hypot(p.x-p.x0,p.y-p.y0));if(p.mov>(mao?80:34)&&rola&&!p.area?.puxa){TV.rola=lim(TV.rola-(p.y-p.yl)*1.3,0,TV.rolaMax);TV.suja=true}p.area?.puxa?.(p.x,p.y);p.yl=p.y}}
   else if(!p.novo&&era){p.baixo=false;if((!TV.pego||TV.pego.p!==p)&&!p.solto&&p.mov<(mao?120:50))aperta(p)}
   if(p.no==='barra'&&!bE)bE='sobre';if(p.bt)dH=p.bt.id;
   // mão parada em cima do botão também aperta
-  if(mao&&!p.baixo&&cfg.parar!==false){const k=p.area?.id||(p.bt?'d:'+p.bt.id:'');if(k!==p.pk){if(k||t-(p.pv||0)>220){p.pk=k;p.pt=Math.min(0,p.pt);p.gasto=0}}else{p.pv=t;if(k&&!p.gasto){p.pt+=dt;const T_=rola&&p.area?1.7:1.1;if(p.pt>.2){parado.p=Math.min(1,(p.pt-.2)/(T_-.2));parado.de=p}if(p.pt>=T_){const rep=/[+-]$/.test(k);p.pt=rep?.35:0;p.gasto=rep?0:1;aperta(p)}}}}
+  if(mao&&!p.baixo&&p.m.toca.f>.2&&(p.area||p.bt)){parado.p=p.m.toca.f;parado.de=p}else if(mao&&!p.baixo&&cfg.parar!==false){const k=p.area?.id||(p.bt?'d:'+p.bt.id:'');if(k!==p.pk){if(k||t-(p.pv||0)>220){p.pk=k;p.pt=Math.min(0,p.pt);p.gasto=0}}else{p.pv=t;if(k&&!p.gasto){p.pt+=dt;const T_=rola&&p.area?1.7:1.1;if(p.pt>.2){parado.p=Math.min(1,(p.pt-.2)/(T_-.2));parado.de=p}if(p.pt>=T_){const rep=/[+-]$/.test(k);p.pt=rep?.35:0;p.gasto=rep?0:1;aperta(p)}}}}
   // mira da cabeça: parar em cima aperta
   if(p.tipo==='mira'){const id=p.area?.id||p.bt?.id||(p.no==='barra'?'barra':'');if(id!==usaMira.id){usaMira.id=id;usaMira.t=t;usaMira.p=0}else if(id){usaMira.p=(t-usaMira.t)/1400;if(usaMira.p>=1){usaMira.t=t+700;usaMira.p=0;if(TV.pego){TV.pego=null;p.baixo=false;som.solta()}else if(id==='barra'){p.baixo=true;comeca(p,'barra')}else aperta(p)}}else usaMira.p=0;parado.p=usaMira.p;parado.de=p}
   if(p.no==='lado'&&p.lado)p.lado.k2+=p.area?.id+(p.baixo?1:0)+',';
-  p.cur.visible=!!p.no&&!tq;if(p.cur.visible){p.cur.position.set(p.lx,p.ly,.05);if(p.no==='lado'){p.cur.position.applyMatrix4(p.lado.mesh.matrix).applyMatrix4(p.lado.g.matrix);p.cur.quaternion.copy(p.lado.g.quaternion)}else p.cur.quaternion.identity();const s=(p.baixo?.9:1.5)/TV.esc*TV.dist/1.75;p.cur.scale.setScalar(ap(p.cur.scale.x,s,24,dt));p.miolo.material.opacity=p.baixo?.95:.35;p.cur.material.color.set(p.baixo||p.area||p.bt?0xd6ff3f:0xffffff);p.miolo.material.color.copy(p.cur.material.color)}}
+  p.cur.visible=!!p.no&&!tq;if(p.cur.visible){p.cur.position.set(p.lx,p.ly,.05);if(p.no==='lado'){p.cur.position.applyMatrix4(p.lado.mesh.matrix).applyMatrix4(p.lado.g.matrix);p.cur.quaternion.copy(p.lado.g.quaternion)}else p.cur.quaternion.identity();const s=(p.baixo?.9:1.5-.5*(mao?p.m.toca.f:0))/TV.esc*TV.dist/1.75;p.cur.scale.setScalar(ap(p.cur.scale.x,s,24,dt));p.miolo.material.opacity=p.baixo?.95:.35;p.cur.material.color.set(p.baixo||p.area||p.bt?0xd6ff3f:0xffffff);p.miolo.material.color.copy(p.cur.material.color)}}
  {const p=parado.de;anel.visible=!!p?.on&&parado.p>.03;if(anel.visible){anel.position.copy(p.cur.position);anel.quaternion.copy(p.cur.quaternion);anel.scale.setScalar(p.cur.scale.x*1.15);anel.geometry.setDrawRange(0,Math.floor(40*lim(parado.p,0,1))*6)}}
  if(TV.pego)arrasta(dt);if(TV.pego)bE='pega';desenhaBarra(bE);if(dH!==dHov){dHov=dH;desenhaDock()}desenhaStat();
  if(antes!==pon.map(p=>p.area?.id+(p.baixo?1:0)).join())TV.suja=true;

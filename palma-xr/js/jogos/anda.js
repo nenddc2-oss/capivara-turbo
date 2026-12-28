@@ -4,7 +4,7 @@ import{K,yawDe}from'../cabeca.js';import{cfg}from'../nucleo.js';import{T,V,cabec
 class Bate{constructor(){this.zera()}zera(){this.max=.72;this.alto=false;this.t=9}
  passo(v,dt){this.t+=dt;this.max=Math.max(.6,Math.min(1.25,Math.max(v,this.max*(1-dt*.15))));if(v>this.max*.78)this.alto=true;else if(this.alto&&v<this.max*.64){this.alto=false;if(this.t<.12)return false;this.t=0;return true}return false}}
 /* a mão em L da foto do senhor: indicador esticado, dedão aberto e os outros três dobrados (na foto: 0 · 1 · 1 · 1, dedão a 1,0 do indicador) */
-export const maoEmL=m=>m.dobra[1]<.38&&(m.dobra[2]+m.dobra[3]+m.dobra[4])/3>.6&&m.th>.58&&!m.pinca;
+export const maoEmL=m=>m.emL!==undefined?m.emL&&!m.pinca:m.dobra[1]<.38&&(m.dobra[2]+m.dobra[3]+m.dobra[4])/3>.6&&m.th>.58&&!m.pinca;
 /* empurrão: a mão se afasta do rosto uns 4 cm ou mais em menos de 1 segundo. Vale a menor distância recente, e só arma de novo quando a mão volta */
 export class Empurra{constructor(){this.zera()}zera(){this.B=[];this.l=0;this.solto=true;this.pk=0;this.f=0}
  passo(z,dt,al,vale){this.l=vale?Math.min(1,this.l+dt):Math.max(0,this.l-dt*3);if(!this.l){this.B.length=0;this.solto=true;this.f=0;return null}
@@ -32,7 +32,7 @@ export class Anda{
  mao(m,dir,aponta,dt,novo,calada=false){const h=this.de(m),em=aponta&&maoEmL(m);/* o L parado não se confunde com agarrar: vale mesmo com uma coisa na mira */if(h.e.l>.16)calada=false;h.t+=dt;h.ap=aponta?Math.min(.6,h.ap+dt):Math.max(0,h.ap-dt*2);if(h.n&&h.t>1.7)h.n=0;
   let bat=h.g.passo(m.tm,dt);if(m.pinca&&!h.pi&&h.t>.15)bat=true;h.pi=m.pinca;if(bat&&h.n&&h.t<.13)bat=false;
   noChao(dir,d_,this.longe);this.ajeita(d_);
-  if(novo||!h.vis)h.al.copy(d_);/* enquanto o polegar bate, o lugar quase não se mexe */else h.al.lerp(d_,1-Math.exp(-(h.n?1.6:15)*dt));
+  if(novo||!h.vis)h.al.copy(d_);/* enquanto o polegar bate, o lugar quase não se mexe */else h.al.lerp(d_,1-Math.exp(-(h.n||h.e.f>.12?1.6:15)*dt));
   if(bat&&(h.ap>.28||h.n)){h.n++;h.t=0;som.nota([0,520,660,880][h.n],{d:.1,v:.16,t:'triangle'});vibra(18);if(h.n>=3){h.n=0;h.t=9;h.vis=false;this.vai(h.al);return true}}
   /* empurrou a mão: anda até o lugar que estava na mira antes do empurrão */{const v=h.e.passo(m.z,dt,h.al,em);this.f=Math.max(this.f||0,h.e.f);if(v&&!h.n){this.segue(v);h.vis=true;return true}}
   if(h.ap>.2&&!calada)this.dedo.copy(m.p[8]);

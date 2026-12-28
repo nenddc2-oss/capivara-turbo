@@ -6,7 +6,7 @@ import{M,monta}from'./maos.js';
 const v3=()=>new T.Vector3(),NB=26,NO=21;
 export const cenaPele=new T.Scene(),cenaOsso=new T.Scene();
 {const h=new T.HemisphereLight(0xffffff,0x777788,1.6),d=new T.DirectionalLight(0xffffff,2.4);d.position.set(-.6,1,.8);cenaPele.add(h,d)}
-const GEO={};let D=null;
+export const GEO={};let D=null;
 const I16=(b,e)=>{const a=new Int16Array(bytes(b).buffer),f=new Float32Array(a.length);for(let i=0;i<a.length;i++)f[i]=a[i]*e;return f},I8=b=>{const a=new Int8Array(bytes(b).buffer),f=new Float32Array(a.length);for(let i=0;i<a.length;i++)f[i]=a[i]/127;return f};
 export async function carrega(){D=await(await fetch(new URL('../dados/mao.json',import.meta.url))).json();
  for(const l of['right','left']){const g=D[l],P=[...I16(g.p,g.esc)],N=[...I8(g.nr)],B=[...bytes(g.b)],W=[...bytes(g.w)].map(x=>x/255),I=[...new Uint16Array(bytes(g.i).buffer)];const L=Array(P.length/3).fill(0);
