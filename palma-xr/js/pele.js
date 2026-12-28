@@ -38,7 +38,7 @@ const t1=v3(),t2=v3(),t3=v3(),t4=v3(),lat=v3(),lat0=v3(),pn=v3(),cot=v3(),fim=v3
 function naPalma(out,pt,pl,p,s,w){t1.subVectors(pl.i,pl.w);t2.subVectors(pl.m,pl.w);t3.crossVectors(t1,t2).normalize();t4.subVectors(pt,pl.w);
  const a11=t1.dot(t1),a12=t1.dot(t2),a22=t2.dot(t2),b1=t4.dot(t1),b2=t4.dot(t2),det=a11*a22-a12*a12,u=(b1*a22-b2*a12)/det,v=(b2*a11-b1*a12)/det,h=t4.dot(t3);
  t1.subVectors(p[5],p[0]);t2.subVectors(p[17],p[0]);t3.crossVectors(t1,t2).normalize().multiplyScalar(s);return out.copy(p[0]).addScaledVector(t1,u).addScaledVector(t2,v).addScaledVector(t3,h*w)}
-class Desenho{constructor(){this.bP=Array.from({length:NB},()=>new T.Matrix4());this.bO=Array.from({length:NO},()=>new T.Matrix4());this.w=1;this.ant=new T.Matrix4();this.antD=v3();this.malhas=[];this.estilo='';this.lado='';this.ac=new T.Group();this.ac.matrixAutoUpdate=false;cenaPele.add(this.ac);this.t=0}
+class Desenho{constructor(){this.bP=Array.from({length:NB},()=>new T.Matrix4());this.bO=Array.from({length:NO},()=>new T.Matrix4());this.w=1;this.ant=new T.Matrix4();this.antD=v3();this.malhas=[];this.estilo='';this.lado='';this.tin={value:new T.Vector4(1,1,1,0)};this.ac=new T.Group();this.ac.matrixAutoUpdate=false;cenaPele.add(this.ac);this.t=0}
  /* p: 21 pontos no mundo; origem: olho, para adivinhar o cotovelo */
  pose(p,lado,olho,giro,suave=true){const s=lado==='R'?1:-1,rp=REP[lado==='R'?'right':'left'],pl=lado==='R'?REP.pR:REP.pL;
   const wq=(p[0].distanceTo(p[9])/rp[0].distanceTo(rp[11])+p[5].distanceTo(p[17])/rp[6].distanceTo(rp[21]))/2;this.w=suave?mix(this.w,wq,.25):wq;const w=this.w;
@@ -60,21 +60,23 @@ class Desenho{constructor(){this.bP=Array.from({length:NB},()=>new T.Matrix4());
    else if(B[0]==='p')leva(mt,j[0],j[9],lat0,p[0],p[9],lat,so,w,true);
    else{const C0=t2.copy(j[0]).addScaledVector(o.ant,.1);leva(mt,j[0],C0.clone(),lat0.clone(),p[0],A,lat,so,w,true)}}
   this.pulso=this.bP[25]}
- veste(lado){const e=cfg.mao;if(this.estilo===e&&this.lado===lado)return;this.estilo=e;this.lado=lado;for(const x of this.malhas){x.removeFromParent();x.material.dispose()}this.malhas=[];const g=GEO[lado==='R'?'right':'left'];
+ veste(lado){const e=lado==='L'&&cfg.maoE||cfg.mao,co=this.corFixa??((lado==='L'?cfg.corE:cfg.corD)||'');if(co!==this.co){this.co=co;const k=CTIN.set(co||'#fff');this.tin.value.set(k.r,k.g,k.b,co?1:0)}if(this.estilo===e&&this.lado===lado)return;this.estilo=e;this.lado=lado;for(const x of this.malhas){x.removeFromParent();x.material.dispose()}this.malhas=[];const g=GEO[lado==='R'?'right':'left'];
   const add=(cenaX,geo,mat,ord)=>{const m=new T.Mesh(geo,mat);m.frustumCulled=false;m.renderOrder=ord;cenaX.add(m);this.malhas.push(m);return m};
   (EST[e]||EST.esqueleto).faz(this,g,add,lado)}
  mostra(v){for(const m of this.malhas)m.visible=v;this.ac.visible=v}
  fora(){for(const m of this.malhas){m.removeFromParent();m.material.dispose()}this.ac.removeFromParent()}}
-export const DES=[];
+export const DES=[];const CTIN=new T.Color();
 
 /* ---- materiais ---- */
 export const UH={tempo:{value:0},cam:{value:texCam},kc:{value:new T.Vector2(1,1)},esp:{value:1},res:{value:new T.Vector2(1,1)},org:{value:new T.Vector2()},temCam:{value:0},arm:{value:new T.Vector2(.45,.98)}};
+/* cor escolhida: guarda o claro e escuro do estilo e troca só a tinta */
+const TINGE='uniform vec4 tin;vec3 tinge(vec3 c){float l=clamp(dot(c,vec3(.32,.52,.16)),0.,1.);return mix(c,tin.rgb*(.07+1.05*sqrt(l)*l+.22*l)+pow(l,4.)*.22,tin.a);}\n';
 const VP=(n,extra='')=>`uniform mat4 B[${n}];uniform float infla;uniform vec2 res;attribute float lon;varying vec3 vN;varying vec3 vP;varying float vL;varying vec3 vO;${extra}`;
-const pele=(frag,{infla=0,uni={},...o}={},des)=>new T.ShaderMaterial({uniforms:{B:{value:des.bP},infla:{value:infla},...UH,...uni},vertexShader:VP(NB,'attribute vec4 ob;attribute vec4 op;')+`void main(){mat4 m=B[int(ob.x)]*op.x+B[int(ob.y)]*op.y+B[int(ob.z)]*op.z+B[int(ob.w)]*op.w;vec4 p=m*vec4(position,1.);vN=normalize(mat3(m)*normal);vL=lon;vO=position;vec4 q=viewMatrix*p;vN=normalize(mat3(viewMatrix)*vN);vP=q.xyz;gl_Position=projectionMatrix*q;if(infla!=0.){vec2 d=(projectionMatrix*vec4(vN,0.)).xy;gl_Position.xy+=normalize(d+1e-6)*infla/res*2.*gl_Position.w;}}`,
- fragmentShader:'uniform vec2 arm;uniform float tempo;uniform sampler2D cam;uniform vec2 kc,res,org;uniform float esp,temCam;varying vec3 vN,vP,vO;varying float vL;\nvec3 lin(vec3 c){return pow(c,vec3(2.2));}\nvec3 real(){vec2 n=(gl_FragCoord.xy-org)/res*2.-1.;return texture2D(cam,vec2(n.x*esp,n.y)*kc*.5+.5).rgb;}\n'+frag+'\n',transparent:true,...o});
-const osso=(frag,{infla=0,uni={},...o}={},des)=>new T.ShaderMaterial({uniforms:{B:{value:des.bO},infla:{value:infla},...UH,...uni},vertexShader:VP(NO,'attribute float ob;')+'void main(){mat4 m=B[int(ob)];vec4 p=m*vec4(position,1.);vN=normalize(mat3(m)*normal);vL=lon;vO=position;vec4 q=viewMatrix*p;vN=normalize(mat3(viewMatrix)*vN);vP=q.xyz;gl_Position=projectionMatrix*q;if(infla!=0.){vec2 d=(projectionMatrix*vec4(vN,0.)).xy;gl_Position.xy+=normalize(d+1e-6)*infla/res*2.*gl_Position.w;}}',
- fragmentShader:'uniform vec2 arm;uniform float tempo;varying vec3 vN,vP,vO;varying float vL;\nvec3 lin(vec3 c){return pow(c,vec3(2.2));}\n'+frag+'\n',...o});
-const FIMC='\n#include <colorspace_fragment>\n';
+const pele=(frag,{infla=0,uni={},...o}={},des)=>new T.ShaderMaterial({uniforms:{B:{value:des.bP},tin:des.tin,infla:{value:infla},...UH,...uni},vertexShader:VP(NB,'attribute vec4 ob;attribute vec4 op;')+`void main(){mat4 m=B[int(ob.x)]*op.x+B[int(ob.y)]*op.y+B[int(ob.z)]*op.z+B[int(ob.w)]*op.w;vec4 p=m*vec4(position,1.);vN=normalize(mat3(m)*normal);vL=lon;vO=position;vec4 q=viewMatrix*p;vN=normalize(mat3(viewMatrix)*vN);vP=q.xyz;gl_Position=projectionMatrix*q;if(infla!=0.){vec2 d=(projectionMatrix*vec4(vN,0.)).xy;gl_Position.xy+=normalize(d+1e-6)*infla/res*2.*gl_Position.w;}}`,
+ fragmentShader:TINGE+'uniform vec2 arm;uniform float tempo;uniform sampler2D cam;uniform vec2 kc,res,org;uniform float esp,temCam;varying vec3 vN,vP,vO;varying float vL;\nvec3 lin(vec3 c){return pow(c,vec3(2.2));}\nvec3 real(){vec2 n=(gl_FragCoord.xy-org)/res*2.-1.;return texture2D(cam,vec2(n.x*esp,n.y)*kc*.5+.5).rgb;}\n'+frag+'\n',transparent:true,...o});
+const osso=(frag,{infla=0,uni={},...o}={},des)=>new T.ShaderMaterial({uniforms:{B:{value:des.bO},tin:des.tin,infla:{value:infla},...UH,...uni},vertexShader:VP(NO,'attribute float ob;')+'void main(){mat4 m=B[int(ob)];vec4 p=m*vec4(position,1.);vN=normalize(mat3(m)*normal);vL=lon;vO=position;vec4 q=viewMatrix*p;vN=normalize(mat3(viewMatrix)*vN);vP=q.xyz;gl_Position=projectionMatrix*q;if(infla!=0.){vec2 d=(projectionMatrix*vec4(vN,0.)).xy;gl_Position.xy+=normalize(d+1e-6)*infla/res*2.*gl_Position.w;}}',
+ fragmentShader:TINGE+'uniform vec2 arm;uniform float tempo;varying vec3 vN,vP,vO;varying float vL;\nvec3 lin(vec3 c){return pow(c,vec3(2.2));}\n'+frag+'\n',...o});
+const FIMC='\ngl_FragColor.rgb=tinge(gl_FragColor.rgb);\n#include <colorspace_fragment>\n';
 /* o braço some aos poucos */
 const SOME='float br=1.-smoothstep(arm.x,arm.y,vL);';
 const prof=(d,g,add)=>add(cenaPele,g,pele('void main(){'+SOME+'if(br<.02)discard;gl_FragColor=vec4(0.);}',{colorWrite:false,side:T.DoubleSide,transparent:false,stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp},d),0);
@@ -127,7 +129,7 @@ export function desenha(cam,o){const px=V.dpr;UH.res.value.set(o.w*px,o.h*px);UH
 /* ---- retratos dos estilos e dos sinais, tirados com a mão de verdade do app ---- */
 export function retratos(lista,tam=220){const rt=new T.WebGLRenderTarget(tam*2,tam*2,{stencilBuffer:true,samples:4});rt.texture.colorSpace=T.SRGBColorSpace;const cam=new T.PerspectiveCamera(24,1,.01,5);const out={};const vis=M.map(m=>m.vis);const guardaE=cfg.mao;DES.forEach(d=>d.mostra(false));const d=new Desenho(),p=Array.from({length:21},v3),z=new T.Quaternion(),o0=v3();const px=new Uint8Array(tam*tam*16);
  const uc=UH.temCam.value;UH.temCam.value=0;UH.res.value.set(tam*2,tam*2);UH.org.value.set(0,0);UH.kc.value.set(1,1);
- for(const it of lista){cfg.mao=it.estilo||'esqueleto';monta(p,{dobra:it.dobra||[.1,.02,.0,.03,.06],pinca:it.pinca||0,lado:'R'});const q=new T.Quaternion().setFromEuler(new T.Euler(it.incl??-.12,it.vira??.0,it.rot??.0));for(const a of p)a.applyQuaternion(q);d.veste('R');d.pose(p,'R',o0.set(0,-.1,.5),z,false);d.mostra(true);
+ for(const it of lista){cfg.mao=it.estilo||'esqueleto';d.corFixa=it.cor||'';monta(p,{dobra:it.dobra||[.1,.02,.0,.03,.06],pinca:it.pinca||0,lado:'R'});const q=new T.Quaternion().setFromEuler(new T.Euler(it.incl??-.12,it.vira??.0,it.rot??.0));for(const a of p)a.applyQuaternion(q);d.veste('R');d.pose(p,'R',o0.set(0,-.1,.5),z,false);d.mostra(true);
   cam.position.set(it.cx??-.012,it.cy??.075,it.dist??.62);cam.lookAt(it.cx??-.012,it.cy??.075,0);cam.updateMatrixWorld();for(const m of d.malhas){const u=m.material.uniforms.infla;m.userData.i0??=u.value;u.value=m.userData.i0*2}
   R.setRenderTarget(rt);R.setClearColor(0,0);R.clear();R.render(cenaPele,cam);R.clearDepth();R.render(cenaOsso,cam);R.readRenderTargetPixels(rt,0,0,tam*2,tam*2,px);
   const c=document.createElement('canvas');c.width=c.height=tam*2;const g=c.getContext('2d'),im=g.createImageData(tam*2,tam*2);for(let y=0;y<tam*2;y++)for(let x=0;x<tam*2;x++){const a=((tam*2-1-y)*tam*2+x)*4,b=(y*tam*2+x)*4,al=px[a+3]/255||1;im.data[b]=Math.min(255,px[a]/al);im.data[b+1]=Math.min(255,px[a+1]/al);im.data[b+2]=Math.min(255,px[a+2]/al);im.data[b+3]=px[a+3]}g.putImageData(im,0,0);out[it.id]=c}

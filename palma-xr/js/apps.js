@@ -3,7 +3,7 @@ import*as T from'three';
 import{TV,ui,vai,avisa,rr,txt,icone,COR,LG,AL,sujo,pon}from'./tela.js';
 import{cfg,salva,som,vibra,lim,mix,ap,TAU,PI,guarda}from'./nucleo.js';
 import{EST,ORDEM}from'./pele.js';import{CEN,CORDEM,poe}from'./cenarios.js';import{C}from'./camera.js';
-import{APPS,FOTO,capa,miniCen}from'./paginas.js';
+import{APPS,FOTO,capa,miniCen,pele}from'./paginas.js';
 const P=TV.paginas;
 /* ---- desenho dos ícones. Raio 1, centro no zero: fundo, meio e frente ---- */
 const rg=(g,a,b,x=-.35,y=-.5)=>{const q=g.createRadialGradient(x,y,.05,0,0,1.25);q.addColorStop(0,a);q.addColorStop(1,b);return q};
@@ -36,11 +36,11 @@ const jogo=id=>()=>{const a=APPS.find(a=>a.id===id);a?a.abre():avisa('Esse jogo 
 const MINHA=new URL('../../',import.meta.url).href;
 const lista1=()=>[['youtube','YouTube',()=>vai('youtube')],['tiktok','TikTok',()=>vai('social',{rede:'tiktok'})],['instagram','Instagram',()=>vai('social',{rede:'instagram'})],['email','E-mail',()=>vai('sair',{q:'email'})],
  ['bancada','Bancada',jogo('bancada')],['navegador','Navegador',()=>vai('nav')],['jogos','Jogos',()=>vai('jogos')],['foto','Tirar foto',()=>P.foto_?.()],['cenarios','Cenários',()=>aba(2)],
- ['maos','Mãos',()=>aba(1)],['teste','Testar',()=>vai('teste')],['vento','Vento agora',site('https://embed.windy.com/embed2.html?lat=-26.7&lon=-48.7&zoom=6','Vento agora',{l:1100})],['ajustes','Ajustes',()=>vai('ajustes')]].map(([id,n,fn])=>({id,n,fn,ca:IC[id]}));
+ ['maos','Mãos',()=>vai('maos')],['teste','Testar',()=>vai('teste')],['vento','Vento agora',site('https://embed.windy.com/embed2.html?lat=-26.7&lon=-48.7&zoom=6','Vento agora',{l:1100})],['ajustes','Ajustes',()=>vai('ajustes')]].map(([id,n,fn])=>({id,n,fn,ca:IC[id]}));
 const lista2=()=>[...APPS.filter(a=>a.id!=='bancada').map(a=>({id:'j_'+a.id,n:a.nome,fn:()=>a.abre(),ca:[g=>{const c=capa(a.id);g.drawImage(c,-1.56,-1,3.12,2)},null,null],vivo:1})),
  ...[['zumbis','Zumbis no Quarto',()=>vai('sair',{q:'zumbis'})],['penalti','Pênalti',()=>vai('sair',{q:'penalti'})],['quartovr','Quarto VR',()=>vai('sair',{q:'quartovr'})],['noticias','Notícias',site('https://agenciabrasil.ebc.com.br/','Notícias',{l:820,alt:5200})],['enciclopedia','Enciclopédia',()=>vai('nav',{foco:1})],['desenho','Quadro branco',site('https://excalidraw.com/','Quadro branco',{l:1100})]].map(([id,n,fn])=>({id,n,fn,ca:IC[id]}))];
 export const FORA={email:{n:'E-mail',u:'https://mail.google.com/',t:['Abre no navegador do celular, na conta que já está nele.','O Google não deixa o e-mail aparecer dentro de outro aplicativo.']},zumbis:{n:'Zumbis no Quarto',u:MINHA,t:['É o seu jogo de zumbis.','Ele usa a câmera e abre em outra página.']},penalti:{n:'Pênalti',u:MINHA+'penalti/',t:['É o seu jogo de pênalti.','Ele usa a câmera e abre em outra página.']},quartovr:{n:'Quarto VR',u:MINHA+'vr/',t:['É o seu Quarto VR.','Ele usa a câmera e abre em outra página.']}};
-const lMaos=()=>ORDEM.map(id=>({id:'m_'+id,n:EST[id].nome,at:()=>cfg.mao===id,fica:1,fn:()=>{cfg.mao=id;salva();som.bom();AT.a0=null;sujo()},ca:[g=>ch(g,id==='contorno'||id==='transparente'?rg(g,'#8f98ab','#4a5264'):rg(g,'#e9edf4','#8d97aa')),g=>{const f=FOTO[id];if(f)g.drawImage(f,-.88,-.82,1.76,1.76)},null]}));
+const lMaos=()=>ORDEM.map(id=>({id:'m_'+id,n:EST[id].nome,at:()=>cfg.mao===id,fica:1,fn:()=>{pele(id);refaz()},ca:[g=>ch(g,id==='contorno'||id==='transparente'?rg(g,'#8f98ab','#4a5264'):rg(g,'#e9edf4','#8d97aa')),g=>{const f=FOTO[id];if(f)g.drawImage(f,-.88,-.82,1.76,1.76)},null]}));
 const lCen=()=>CORDEM.map(id=>({id:'c_'+id,n:CEN[id].nome,at:()=>cfg.cenario===id,fica:1,fn:()=>{poe(id);som.bom();sujo();if(id==='quarto'&&!C.ligada)avisa('Ligue a câmera nos Ajustes para ver o seu quarto')},ca:[g=>{g.save();g.scale(1/100,1/100);miniCen(g,id,-143,-100,286,200,0);g.restore()},null,null]}));
 const ABA=[['Apps','apps'],['Mãos','mao'],['Cenários','monte']];
 const S={aba:0,pg:0,t0:0,des:0,abre:null,hov:{},quer:0};
