@@ -17,7 +17,7 @@ function tamanho(w,h){if(w===W&&h===H)return;W=w;H=h;gl.bindTexture(gl.TEXTURE_2
 export async function ligaRA(){if(ses)return true;let s;try{s=await xr.requestSession('immersive-ar',{requiredFeatures:['local','camera-access','dom-overlay'],optionalFeatures:['anchors'],domOverlay:{root:document.body}})}catch(e){P.erro=e?.name||String(e);return false}
  try{prepara();s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl,{alpha:true,antialias:false,depth:false,stencil:false,framebufferScaleFactor:.2})});liga_=new XRWebGLBinding(s,gl);ref=await s.requestReferenceSpace('local')}catch(e){P.erro=e?.name||String(e);try{await s.end()}catch{}return false}
  ses=s;p0=null;vira=true;ancR=anc0=null;dAnc.set(0,0,0);pend=null;P.modo='ra';P.erro='';K.raq=null;P.visto=0;
- s.addEventListener('end',()=>{if(ses!==s)return;ses=null;K.raq=null;Cam.externa(null);gl=null;P.modo='';if(P.on){/* a pessoa saiu da realidade aumentada (botão voltar): segue pela câmera */Cam.liga().then(()=>{if(P.on)P.modo='cam'});avisa('Seguindo só com a câmera',3000);L=null}});
+ s.addEventListener('end',()=>{if(ses!==s)return;ses=null;larga();Cam.externa(null);gl=null;P.modo='';if(P.on){/* a pessoa saiu da realidade aumentada (botão voltar): segue pela câmera */Cam.liga().then(()=>{if(P.on)P.modo='cam'});avisa('Seguindo só com a câmera',3000);L=null}});
  s.requestAnimationFrame(quadroRA);return true}
 let tC=0,cop=null;
 function quadroRA(t,f){const s=f.session;if(s!==ses)return;s.requestAnimationFrame(quadroRA);const n=performance.now();const g=gl;
@@ -49,10 +49,11 @@ Cam.aoQuadro.push(t=>{if(P.modo!=='cam'||!P.on||TV.jogo&&!TV.jogo.livre)return;c
  /* a mão não conta como parede */let tapa=null;for(const m of M)if(m.vis){tapa??=[1e9,1e9,-1e9,-1e9];for(const p of m.im){tapa[0]=Math.min(tapa[0],p[0]*w-5);tapa[1]=Math.min(tapa[1],p[1]*h-5);tapa[2]=Math.max(tapa[2],p[0]*w+5);tapa[3]=Math.max(tapa[3],p[1]*h+5)}/* e o braço, da mão para baixo */tapa[3]=h}
  Cab.poseEm(t,qg);const np=K.passos,ps=(np-pas0)*.62;pas0=np;const ok=L.le(cinza,w,h,Cam.foco()*w/Cam.C.vw,[qg.x,qg.y,qg.z,qg.w],t,{tapa,passo:ps});P.firme=ok||L.perdido<10;P.alvo.set(...L.p);P.visto=n;P.ms+=(performance.now()-n-P.ms)*.05});
 /* ---- liga, desliga e segura a tela no lugar ---- */
+const larga=()=>{if(K.raq)Cab.olhaPara(Cab.yawDe(K.raq),Cab.pitchDe(K.raq));K.raq=null};
 const zera=()=>{L=null;P.alvo.set(0,0,0);P.pos.set(0,0,0)};
 export const texto=()=>P.modo==='ra'?'presa: ande em volta dela':P.on?P.espera?'toque na tela do celular para ficar mais firme':'presa pela câmera (aproximado)':'a tela fica no lugar quando você anda pela casa';
-/* quem anda pela casa precisa ver a casa: mostra a câmera no lugar da sala desenhada */let antes=null;export const verQuarto=()=>{if(Cam.C.ligada&&est.atual!=='quarto'){antes=est.atual;poe('quarto',false)}};
-export async function prende(v){P.on=v;cfg.preso=v;salva();sujo();if(!v){P.espera=false;TV.presa=false;TV.ancora=null;const s=ses;if(s){ses=null;try{await s.end()}catch{}K.raq=null;Cam.externa(null);gl=null;await Cam.liga()}P.modo='';zera();cabeca.position.set(0,0,0);if(antes&&est.atual==='quarto')poe(antes,false);antes=null;trazTela();avisa('A tela anda com você de novo');return}
+/* quem anda pela casa precisa ver a casa: mostra a câmera no lugar da sala desenhada */let antes=null;export const verQuarto=()=>{P.verQ=!Cam.C.ligada;if(Cam.C.ligada&&est.atual!=='quarto'){antes=est.atual;poe('quarto',false)}};
+export async function prende(v){P.on=v;cfg.preso=v;salva();sujo();if(!v){P.espera=false;TV.presa=false;TV.ancora=null;const s=ses;if(s){ses=null;try{await s.end()}catch{}larga();Cam.externa(null);gl=null;await Cam.liga()}P.modo='';zera();cabeca.position.set(0,0,0);if(antes&&est.atual==='quarto')poe(antes,false);antes=null;trazTela();avisa('A tela anda com você de novo');return}
  zera();verQuarto();if(P.modo==='ra')return;P.modo='cam';if(P.tem===true){if(navigator.userActivation?.isActive)await sobe();else{P.espera=true;avisa('Toque uma vez na tela do celular para prender bem firme',6000)}}else avisa('Tela presa pela câmera. Ande devagar',3500);sujo()}
 async function sobe(){P.espera=false;const tinha=Cam.C.ligada;Cam.para();const ok=await ligaRA();if(ok){zera();verQuarto();TV.presa=false;avisa('Tela presa no quarto',2600)}else{if(tinha)await Cam.liga();P.modo='cam';avisa('Presa pela câmera. Ande devagar',3500)}sujo()}
 addEventListener('pointerup',()=>{if(P.espera&&P.on&&V.rodando)sobe()},true);
@@ -60,6 +61,7 @@ addEventListener('pointerup',()=>{if(P.espera&&P.on&&V.rodando)sobe()},true);
 export function comeca(){if(!cfg.preso)return null;P.on=true;P.modo='cam';if(!P.tem)return null;return ligaRA().then(ok=>{if(!ok)P.modo='cam';return ok})}
 /* a cada quadro, antes das mãos e da tela */
 export function passo(dt){if(!P.on||!P.modo)return;const j=TV.jogo;if(j&&TV.presa){/* no jogo a tela obedece ao jogo */reancora();TV.presa=false;TV.ancora=null;cabeca.position.set(0,0,0)}if(j&&!j.livre)return;
+ if(P.verQ&&Cam.C.ligada&&Cam.C.quadros>1)verQuarto();
  const k=1-Math.exp(-dt*(P.modo==='ra'?24:9));if(P.pos.distanceTo(P.alvo)>1.5)P.pos.copy(P.alvo);else P.pos.lerp(P.alvo,k);
  /* nos mundos abertos o corpo também anda: soma o que a pessoa andou de verdade ao lugar em que ela está no jogo */if(j){if(P.jogo!==j){P.jogo=j;P.jp=P.pos.clone()}else{cabeca.position.add(fr.copy(P.pos).sub(P.jp));P.jp.copy(P.pos)}TV.presa=false;return}
  P.jogo=null;cabeca.position.copy(P.pos);if(est.atual!=='quarto'&&Cam.C.ligada&&TV.presa&&Math.hypot(P.pos.x-TV.ancora.x,P.pos.z-TV.ancora.z)>1.3){verQuarto();avisa('Mostrei o seu quarto para você andar sem bater em nada',4200)}if(!TV.presa){TV.presa=true;TV.tPresa=performance.now();TV.ancora=cabeca.position.clone();P.querAnc=true}
