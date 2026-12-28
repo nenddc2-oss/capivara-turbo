@@ -1,33 +1,5 @@
-<!doctype html><meta charset=utf-8><title>quadros</title><style>body{margin:0;background:#223;display:grid;grid-template-columns:repeat(8,1fr);gap:4px;font:11px sans-serif;color:#fff}div{height:236px;overflow:hidden;position:relative}iframe{width:720px;height:880px;transform:scale(.25);transform-origin:0 0;border:0;background:#fff}b{position:absolute;bottom:0;left:0;background:#000}</style><script>
-const L=`https://www.instagram.com/
-https://www.instagram.com/instagram/embed/
-https://www.tiktok.com/
-https://www.tiktok.com/embed/@tiktok
-https://www.tiktok.com/player/v1/6718335390845095173
-https://accounts.google.com/
-https://mail.google.com/
-https://www.google.com/
-https://www.google.com/search?igu=1&q=gato
-https://m.youtube.com/
-https://pt.m.wikipedia.org/wiki/Brasil
-https://duckduckgo.com/
-https://html.duckduckgo.com/html/?q=gato
-https://www.bing.com/
-https://search.brave.com/
-https://www.ecosia.org/
-https://www.mojeek.com/search?q=gato
-https://www.startpage.com/
-https://g1.globo.com/
-https://ge.globo.com/
-https://www.uol.com.br/
-https://www.terra.com.br/
-https://agenciabrasil.ebc.com.br/
-https://www.openstreetmap.org/export/embed.html?bbox=-48.7,-26.8,-48.6,-26.7
-https://embed.windy.com/embed2.html?lat=-26.7&lon=-48.6&zoom=8
-https://poki.com/br
-https://www.crazygames.com.br/
-https://lichess.org/
-https://archive.org/
-https://excalidraw.com/
-https://play2048.co/
-https://threejs.org/examples/`.split('\n');for(const u of L){const d=document.createElement('div');d.innerHTML='<iframe src="'+u.replace(/&/g,'&amp;')+'"></iframe><b>'+u.replace('https://','').slice(0,34)+'</b>';document.body?document.body.append(d):addEventListener('DOMContentLoaded',()=>document.body.append(d))}</script><body>
+<!doctype html><meta charset=utf-8><title>quadros</title><style>body{margin:0;background:#223;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;font:13px sans-serif;color:#fff}div{height:300px;overflow:hidden}iframe{width:760px;height:860px;transform:scale(.34);transform-origin:0 0;border:0;background:#fff}pre{grid-column:1/-1;white-space:pre-wrap}</style><body><pre id=o></pre><script>
+for(const u of['https://www.instagram.com/instagram/embed/','https://www.instagram.com/p/CUbHfhpswxt/embed/','https://www.tiktok.com/embed/@tiktok','https://www.tiktok.com/player/v1/6718335390845095173?autoplay=1&loop=1&rel=0&controls=1&description=1&music_info=1']){const d=document.createElement('div'),f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation');f.allow='autoplay; encrypted-media; fullscreen';f.src=u;if(/player/.test(u))f.onload=()=>setTimeout(()=>{const m=(t)=>f.contentWindow.postMessage({'x-tiktok-player':true,type:t,value:undefined},'https://www.tiktok.com');m('mute');m('play')},900);d.append(f);document.body.append(d)}
+const E=[];addEventListener('message',e=>{if(/tiktok/.test(e.origin)){E.push(JSON.stringify(e.data).slice(0,90));o.textContent=E.slice(0,4).join(' | ')+' … '+E.length+' ultimo '+E.at(-1)+'\n'+W}});let W='';
+fetch('https://pt.wikipedia.org/w/api.php?format=json&origin=*&action=query&generator=search&gsrlimit=12&prop=pageimages|description|extracts&exintro=1&explaintext=1&exsentences=2&exlimit=12&piprop=thumbnail&pithumbsize=320&gsrsearch=gato').then(r=>r.json()).then(j=>{W=Object.values(j.query.pages).sort((a,b)=>a.index-b.index).slice(0,4).map(p=>[p.pageid,p.title,(p.extract||p.description||'').slice(0,60),p.thumbnail?.source].join(' ; ')).join('\n')+JSON.stringify(j.warnings||'').slice(0,200);o.textContent+=W;const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{W+='\nimagem ok '+i.width;o.textContent+=W};i.onerror=()=>{W+='\nimagem falhou';o.textContent+=W};i.src=Object.values(j.query.pages).find(p=>p.thumbnail).thumbnail.source}).catch(e=>{W='erro '+e;o.textContent+=W})
+</script>
