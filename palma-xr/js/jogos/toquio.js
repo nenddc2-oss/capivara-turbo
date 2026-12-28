@@ -23,7 +23,7 @@ async function monta(g){G=g;const c=await planta('toquio',{});if(!g.parent)retur
  const aj=p=>GR.ajeita(p);AN=new Anda(g,{ajeita:aj,longe:9});CA=new Caminha({ajeita:aj});arruma()}
 function arruma(){S={y:0,sino:6,pas:0};cabeca.position.set(0,0,0);GR?.ajeita(cabeca.position)}
 function mundo(dt,t){if(!C_)return;C_.userData.anima(t/1000);/* sino do bonde */if((S.sino-=dt)<0){S.sino=rnd(14,26);for(const e of[0,.28])som.nota(1180,{d:.7,v:.045,em:e,t:'triangle'})}}
-const JOGO={id:'toquio',anda:true,nome:'Rua de Tóquio',sub:'Passeie por uma rua do Japão no fim da tarde. O mapa é de Glen Fox.',mao:'Mão em L e empurra para andar',luz:[1.35,2.3,0xffd9b4,0x6a4a5a],
+const JOGO={id:'toquio',livre:true,anda:true,nome:'Rua de Tóquio',sub:'Passeie por uma rua do Japão no fim da tarde. O mapa é de Glen Fox.',mao:'Mão em L e empurra para andar',luz:[1.35,2.3,0xffd9b4,0x6a4a5a],
  passos:[{txt:'Mão em L: aponte para o lugar no chão',mao:{dobra:[0,0,1,1,1],vira:.5}},{txt:'Empurre a mão para a frente: você anda até lá',mao:{dobra:[0,0,1,1,1],vira:.2}},{txt:'Vire a cabeça: o celular olha para onde você olha',mao:{dobra:[0,0,0,0,0]}},{txt:'Palma para o rosto e dedos juntos: pausa',mao:{dobra:[0,0,0,0,0],vira:PI}}],
  modos:[{id:'passeio',nome:'Passear',sub:'gire a cabeça para olhar em volta'}],tv:()=>({some:true}),
  monta,comeca(){arruma();sim.jogo=true;letras.poe('Aponte e empurre',v3(0,.12,-1.5),{t:.09,vida:3.5,sobe:.05})},para(){cabeca.position.set(0,0,0)},fecha(){C_=null;GR=null},espera(dt,t){mundo(dt,t)},

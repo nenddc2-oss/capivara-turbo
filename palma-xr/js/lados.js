@@ -1,6 +1,6 @@
 /* os painéis dos lados: o menu com a lista e o painel rápido (hora, bateria, foto, gravar, lanterna, volume e brilho) */
-import{TV,ui,novoLado,vai,avisa,rr,txt,icone,COR,info,sujo}from'./tela.js';
-import{cfg,salva,som,V,lim,vibra,tela}from'./nucleo.js';import{M}from'./maos.js';import{C,lanterna}from'./camera.js';import{est,poe}from'./cenarios.js';import{retratos}from'./pele.js';import{Empurra,maoEmL,querAndar}from'./jogos/anda.js';import{Vector3}from'three';const V0=new Vector3();
+import{TV,ui,novoLado,vai,avisa,trazTela,rr,txt,icone,COR,info,sujo}from'./tela.js';
+import{cfg,salva,som,V,lim,vibra,tela}from'./nucleo.js';import{M}from'./maos.js';import{C,lanterna}from'./camera.js';import{est,poe}from'./cenarios.js';import{P as Pr,prende}from'./preso.js';import{retratos}from'./pele.js';import{Empurra,maoEmL,querAndar}from'./jogos/anda.js';import{Vector3}from'three';const V0=new Vector3();
 const $=i=>document.getElementById(i);
 /* ---- menu ---- */
 const L=[['inicio','casa','Início'],['jogos','jogo','Jogos'],['youtube','video','YouTube'],['maos','mao','Mãos'],['teste','mira','Testar as mãos'],['cenarios','monte','Cenário'],['ajustes','ajuste','Ajustes']];
@@ -12,14 +12,15 @@ const vol=x=>{som.volume(lim((x-52)/376,0,1));sujo()},bri=x=>{cfg.brilho=+lim((x
 export const brilho=()=>{const d=$('bri');if(d)d.style.opacity=(1-(cfg.brilho??1))*.9};
 const barra=(id,ic,nome,y,v,fn)=>{const g=ui.g;const e=ui.area(id,28,y,424,104,p=>{fn(p.x);som.passa()},{puxa:fn});icone(g,ic,62,y+24,16,COR.txt,4);txt(g,nome,96,y+25,24,COR.txt,600);txt(g,Math.round(v*100)+'%',428,y+25,23,COR.fraco,600,'right');rr(g,52,y+56,376,26,13,COR.sob,e.sobre?'#fff':'',3);if(v>.03)rr(g,52,y+56,Math.max(26,376*v),26,13,COR.des);g.beginPath();g.arc(52+376*lim(v,.035,.965),y+69,e.sobre?23:19,0,7);g.fillStyle='#fff';g.fill()};
 const tecla=(id,ic,nome,x,y,at,fn,cor)=>{const g=ui.g,e=ui.area(id,x,y,206,112,fn);rr(g,x,y,206,112,26,at?cor||COR.des:e.sobre?COR.sob:COR.cart2,e.sobre?'#fff':'',4);const c=at&&!cor?COR.tinta:COR.txt;icone(g,ic,x+103,y+40,21,c,4.6);txt(g,nome,x+103,y+87,22,c,600,'center',190)};
-novoLado('rapido',1,480,800,.6,g=>{const n=new Date(),h=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');txt(g,h,36,78,76,COR.txt,700);const d=n.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});txt(g,d[0].toUpperCase()+d.slice(1),40,138,23,COR.fraco,400,'left',400);
+novoLado('rapido',1,480,888,.6,g=>{const n=new Date(),h=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');txt(g,h,36,78,76,COR.txt,700);const d=n.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});txt(g,d[0].toUpperCase()+d.slice(1),40,138,23,COR.fraco,400,'left',400);
  if(info.bat!=null){const b=info.bat;rr(g,352,48,74,38,10,'','#cfd3db',3.5);rr(g,429,60,6,14,3,'#cfd3db');rr(g,358,54,Math.max(8,62*b/100),26,6,b<20?COR.per:COR.des);txt(g,b+'%',390,110,22,COR.txt,600,'center')}
  tecla('r:foto','foto','Tirar foto',28,172,false,foto);tecla('r:grava','grava',gr?tempo():'Gravar',246,172,!!gr,grava,'#c9362c');
+ tecla('r:preso','alfinete','Prender aqui',28,420,Pr.on,()=>prende(!Pr.on));tecla('r:traz','mais','Trazer a tela',246,420,false,()=>{trazTela();avisa('Trouxe a tela para cá')});
  tecla('r:luz','luz','Lanterna',28,296,!!C.torch,async()=>{if(!C.ligada)return avisa('A lanterna usa a câmera. Ligue a câmera nos Ajustes');if(!await lanterna(!C.torch))avisa('Este celular não deixa ligar a lanterna por aqui');sujo()});
  tecla('r:quarto','olho',est.atual==='quarto'?'Ver a sala':'Ver o quarto',246,296,est.atual==='quarto',()=>{if(est.atual==='quarto')poe(ant==='quarto'?'sala':ant);else if(!C.ligada)avisa('Ligue a câmera nos Ajustes para ver o seu quarto');else{ant=est.atual;poe('quarto')}som.bom();sujo()});
- barra('r:vol','som','Volume',424,cfg.vol,vol);barra('r:bri','sol','Brilho',536,cfg.brilho??1,bri);
- const m=M.filter(m=>m.vis).length;rr(g,28,664,424,104,26,COR.cart);icone(g,'mao',82,716,24,m?COR.des:'#7a808d',5);txt(g,m?m+(m>1?' mãos na câmera':' mão na câmera'):'Nenhuma mão na câmera',126,700,24,COR.txt,600,'left',310);txt(g,m?longe():'levante a mão na frente do celular',126,734,20,COR.fraco,400,'left',310)
-},(dt,t,L)=>{if(t-(L.u||0)>700){L.u=t;const k=[new Date().getMinutes(),info.bat,M[0].vis+M[1].vis,longe(),gr?tempo():'',est.atual,C.torch].join();if(k!==L.kk){L.kk=k;L.suja=true}}});
+ barra('r:vol','som','Volume',548,cfg.vol,vol);barra('r:bri','sol','Brilho',656,cfg.brilho??1,bri);
+ const m=M.filter(m=>m.vis).length;rr(g,28,772,424,98,26,COR.cart);icone(g,'mao',82,821,24,m?COR.des:'#7a808d',5);txt(g,m?m+(m>1?' mãos na câmera':' mão na câmera'):'Nenhuma mão na câmera',126,805,24,COR.txt,600,'left',310);txt(g,m?longe():'levante a mão na frente do celular',126,839,20,COR.fraco,400,'left',310)
+},(dt,t,L)=>{if(t-(L.u||0)>700){L.u=t;const k=[new Date().getMinutes(),info.bat,M[0].vis+M[1].vis,longe(),gr?tempo():'',est.atual,C.torch,Pr.on].join();if(k!==L.kk){L.kk=k;L.suja=true}}});
 let ant=est.atual&&est.atual!=='quarto'?est.atual:'sala';
 export const longe=()=>{const m=M.find(m=>m.vis);return!m?'':m.z<.24?'muito perto, afaste um pouco':m.z>.75?'longe, chegue mais perto':'boa distância'};
 /* ---- foto e vídeo do que aparece ---- */

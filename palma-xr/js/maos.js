@@ -1,7 +1,7 @@
 /* mãos: 21 pontos por mão, em metros, com gestos prontos para a tela e os jogos */
 import * as T from 'three';
 import{lim,PI,cfg,V,cabeca,mix}from'./nucleo.js';
-import{C,copia,mostra,foco,mede as medeFluxo,F,aoQuadro,video}from'./camera.js';
+import{C,copia,mostra,foco,mede as medeFluxo,F,aoQuadro,fonte}from'./camera.js';
 import{poseEm,porImagem,K}from'./cabeca.js';
 const v3=()=>new T.Vector3();
 /* filtro One Euro: parada não treme, rápida não atrasa */
@@ -93,9 +93,9 @@ export async function carrega(prog){carregaGestos().catch(()=>{});const base=new
  /* confere o lado com o desenho de uma mão direita vista de costas: cada versão do detector chama os lados de um jeito, e trocado as costas da mão valem como palma */
  try{const im=new Image();im.src=base+'dados/mao-certa.webp';await im.decode();const c=document.createElement('canvas');c.width=c.height=384;c.getContext('2d').drawImage(im,0,0);for(let i=0;i<2;i++){const x=D.detectForVideo(c,ts+=40),h=(x.handednesses||x.handedness)?.[0]?.[0];if(h)E.troca=h.categoryName!=='Right'}}catch{}E.pronto=true}
 E.quer=1;export const quantas=n=>{E.quer=n;tem2=0;if(n===2&&!D2&&faz2){const f=faz2;faz2=null;f().then(d=>{D2=d}).catch(()=>{faz2=f})}};
-aoQuadro.push(t=>{fl++;if(!K.giro||K.falso||(cfg.passos===true?fl%2:fl%20<2)){const f=medeFluxo(video,t);if(f)porImagem(f.ang);if(f)for(const g of aoFluxo)g(f,t)}
+aoQuadro.push(t=>{fl++;if(!K.giro||K.falso||(cfg.passos===true?fl%2:fl%20<2)){const f=medeFluxo(fonte,t);if(f)porImagem(f.ang);if(f)for(const g of aoFluxo)g(f,t)}
  const n=performance.now();if(!E.pronto||E.simula||n-tEnv<22){if(!E.pronto||E.simula||!M[0].vis&&!M[1].vis){if(V.semCam)C.tQuadro=t;else mostra(copia(t))}return}
- tEnv=n;ts=Math.max(ts+1,n);let r=null;const dois=E.quer===2&&D2&&(tem2>0||++vz%8===0);try{r=(dois?D2:D).detectForVideo(video,ts)}catch{}if(dois)tem2=r?.landmarks.length===2?12:Math.max(0,tem2-1);if(V.semCam)C.tQuadro=t;else mostra(copia(t));/* a conferida da segunda mão, quando não acha nada, não vale como mão perdida */if(dois&&!tem2&&!r?.landmarks.length&&(M[0].vis||M[1].vis)&&t-Math.max(M[0].visto,M[1].visto)<150)return;
+ tEnv=n;ts=Math.max(ts+1,n);let r=null;const dois=E.quer===2&&D2&&(tem2>0||++vz%8===0);try{r=(dois?D2:D).detectForVideo(fonte,ts)}catch{}if(dois)tem2=r?.landmarks.length===2?12:Math.max(0,tem2-1);if(V.semCam)C.tQuadro=t;else mostra(copia(t));/* a conferida da segunda mão, quando não acha nada, não vale como mão perdida */if(dois&&!tem2&&!r?.landmarks.length&&(M[0].vis||M[1].vis)&&t-Math.max(M[0].visto,M[1].visto)<150)return;
  aplica(r?r.landmarks.map((L,i)=>{const a=new Float32Array(126);L.forEach((p,j)=>{const w=r.worldLandmarks[i][j];a[j*6]=p.x;a[j*6+1]=p.y;a[j*6+2]=p.z;a[j*6+3]=w.x;a[j*6+4]=w.y;a[j*6+5]=w.z});const h=(r.handednesses||r.handedness)[i][0];return{a,lado:h.categoryName,nota:h.score}}):[],t);
  const g=performance.now();E.ms=E.ms?mix(E.ms,g-n,.1):g-n;if(uFps)E.fps=mix(E.fps,1000/Math.max(1,g-uFps),.1);uFps=g});
 export const aoFluxo=[];

@@ -7,6 +7,8 @@ export const LG=1280,AL=800,COR={fundo:'#14161c',cart:'rgba(255,255,255,.07)',ca
 const v3=()=>new T.Vector3();
 export const TV={g:new T.Group(),w:1.6,h:1,yaw:0,pitch:-.02,dist:1.75,alvo:{yaw:0,pitch:-.02,dist:1.75,esc:1},esc:1,braco:.58,pag:'inicio',suja:true,paginas:{},pego:null,aviso:'',avisoT:0,jogo:null,visivel:true,rola:0,dados:{}};
 cena.add(TV.g);
+/* costas da tela, para quem dá a volta por trás dela */
+const costas=new T.Mesh(new T.PlaneGeometry(1.6,1),new T.MeshBasicMaterial({color:0x1b1f28,side:T.BackSide,transparent:true,opacity:.82}));costas.visible=false;costas.position.z=-.002;TV.g.add(costas);
 /* ---- superfícies ---- */
 const P=quadro(LG,AL),Dk=quadro(1120,150),Br=quadro(256,32,false),St=quadro(420,72);
 const plano=(q,w,h,z,o)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:q.t,transparent:true,depthWrite:false,toneMapped:false}));m.position.z=z;m.renderOrder=o;TV.g.add(m);return m};
@@ -42,6 +44,7 @@ const IC={
  toca(g,u){g.moveTo(-u*.45,-u*.75);g.lineTo(u*.75,0);g.lineTo(-u*.45,u*.75);g.closePath()},
  pausa(g,u){g.moveTo(-u*.35,-u*.65);g.lineTo(-u*.35,u*.65);g.moveTo(u*.35,-u*.65);g.lineTo(u*.35,u*.65)},
  sobe(g,u){g.moveTo(-u*.7,u*.35);g.lineTo(0,-u*.4);g.lineTo(u*.7,u*.35)},desce(g,u){g.moveTo(-u*.7,-u*.35);g.lineTo(0,u*.4);g.lineTo(u*.7,-u*.35)},
+ alfinete(g,u){g.moveTo(-u*.5,-u*.95);g.lineTo(u*.5,-u*.95);g.moveTo(-u*.3,-u*.9);g.lineTo(-u*.36,-u*.15);g.lineTo(-u*.68,u*.22);g.lineTo(u*.68,u*.22);g.lineTo(u*.36,-u*.15);g.lineTo(u*.3,-u*.9);g.moveTo(0,u*.25);g.lineTo(0,u)},
  mais(g,u){g.moveTo(-u*.7,0);g.lineTo(u*.7,0);g.moveTo(0,-u*.7);g.lineTo(0,u*.7)},menos(g,u){g.moveTo(-u*.7,0);g.lineTo(u*.7,0)},
  busca(g,u){g.arc(-u*.15,-u*.15,u*.55,0,TAU);g.moveTo(u*.27,u*.27);g.lineTo(u*.8,u*.8)},
  alvo(g,u){g.arc(0,0,u*.6,0,TAU);g.moveTo(0,-u);g.lineTo(0,-u*.35);g.moveTo(0,u*.35);g.lineTo(0,u);g.moveTo(-u,0);g.lineTo(-u*.35,0);g.moveTo(u*.35,0);g.lineTo(u,0)},
@@ -100,14 +103,16 @@ function desenhaStat(){const n=new Date(),h=String(n.getHours()).padStart(2,'0')
 
 /* ---- segurar e mover ---- */
 const angD=d=>[Math.atan2(-d.x,-d.z),Math.asin(lim(d.y,-1,1))];
-function comeca(p,no){TV.mexeu=true;som.pega();vibra(18);const[a,b]=angD(p.dir);TV.pego={p,no,a:volta(TV.alvo.yaw-a),b:TV.alvo.pitch-b,z:p.m?.z||1,zl:p.m?.z||1,d:TV.alvo.dist,e:TV.alvo.esc,x0:Math.max(.05,Math.hypot(p.lx,p.ly)*TV.esc)}}
+function comeca(p,no){if(TV.presa)reancora();TV.mexeu=true;som.pega();vibra(18);const[a,b]=angD(p.dir);TV.pego={p,no,a:volta(TV.alvo.yaw-a),b:TV.alvo.pitch-b,z:p.m?.z||1,zl:p.m?.z||1,d:TV.alvo.dist,e:TV.alvo.esc,x0:Math.max(.05,Math.hypot(p.lx,p.ly)*TV.esc)}}
 function arrasta(dt){const k=TV.pego,p=k.p;if(!p.on||!p.baixo){if(!p.on&&performance.now()-(p.sumiu||0)<350)return;TV.pego=null;som.solta();vibra(10);guardaTela();return}
  if(k.no==='barra'){const[a,b]=angD(p.dir);TV.alvo.yaw=volta(a+k.a);TV.alvo.pitch=lim(b+k.b,-1,1.1);if(p.m){k.zl=ap(k.zl,p.m.z,6,dt);const r=k.zl/k.z,f=r>1.14?r-.14:r<.88?r+.12:1;TV.alvo.dist=lim(k.d*f*f,.9,4.5)}}
  else{const h=naTela(p.dir,0,hit);if(h)TV.alvo.esc=lim(k.e*Math.hypot(h.x,h.y)*TV.esc/k.x0,.5,2.2)}}
 export const guardaTela=()=>{};
 /* distância em que a tela e os botões cabem na vista */
-export function encaixa(fov,asp){if(TV.mexeu)return;const y=Math.tan(fov*D2R/2);TV.alvo.dist=lim(Math.max(.72/(y*.92),.84/(y*asp*.95)),1.1,3.8);TV.alvo.pitch=.05}
-export function trazTela(){const y=yawDe(cabeca.quaternion),p=lim(pitchDe(cabeca.quaternion),-.5,.5);TV.alvo.yaw=y;TV.alvo.pitch=p-.03;avisaPos()}
+export function encaixa(fov,asp){if(TV.mexeu||TV.presa&&performance.now()-TV.tPresa>500)return;const y=Math.tan(fov*D2R/2);TV.alvo.dist=lim(Math.max(.72/(y*.92),.84/(y*asp*.95)),1.1,3.8);TV.alvo.pitch=.05}
+/* a tela presa passa a ser medida do lugar onde a pessoa está agora, sem sair de onde ficou */
+const ra_=v3();export function reancora(){const d=ra_.copy(TV.g.position).sub(cabeca.position),l=Math.max(.3,d.length());TV.vira??=TV.yaw;TV.yaw=TV.alvo.yaw=Math.atan2(-d.x,-d.z);TV.pitch=TV.alvo.pitch=Math.asin(lim(d.y/l,-1,1));TV.dist=TV.alvo.dist=l;TV.ancora=cabeca.position.clone();TV.ajuste?.set(0,0,0)}
+export function trazTela(){if(TV.presa){reancora();TV.alvo.dist=lim(TV.alvo.dist,1.1,1.9)}const y=yawDe(cabeca.quaternion),p=lim(pitchDe(cabeca.quaternion),-.5,.5);TV.alvo.yaw=y;TV.alvo.pitch=p-.03;avisaPos()}
 const avisaPos=()=>{som.pega();vibra(12)};
 const parado={p:0,de:null};
 /* o alvo puxa a mira: vale o botão embaixo dela ou o mais perto */
@@ -117,7 +122,7 @@ export const usaMira={on:false,t:0,id:'',p:0};
 const anel=new T.Mesh(new T.RingGeometry(.018,.024,40,1,PI/2,TAU),new T.MeshBasicMaterial({color:0x7fb0ff,transparent:true,depthTest:false,side:T.DoubleSide}));anel.renderOrder=51;anel.visible=false;TV.g.add(anel);
 
 export function passo(t,dt){const a=TV.alvo;const v=TV.pego?22:14;TV.yaw+=volta(a.yaw-TV.yaw)*(1-Math.exp(-v*dt));TV.pitch=ap(TV.pitch,a.pitch,v,dt);TV.dist=ap(TV.dist,a.dist,v*.7,dt);TV.esc=ap(TV.esc,a.esc,v,dt);
- const c=Math.cos(TV.pitch);/* o painel mora ao alcance do braço: mesma imagem na vista, só que perto, logo atrás da ponta do dedo */{let z=0;for(const m of M)if(m.vis&&!m.toca.on&&m.toca.ap>.9)z=Math.max(z,m.p[8].distanceTo(cabeca.position));if(z)TV.braco=ap(TV.braco,lim(z*1.09,.46,.74),.7,dt)}const F_=TV.perto=TV.braco/TV.dist;TV.g.position.set(-Math.sin(TV.yaw)*c,Math.sin(TV.pitch),-Math.cos(TV.yaw)*c).multiplyScalar(TV.braco).add(TV.ancora||cabeca.position);TV.g.rotation.set(TV.pitch,TV.yaw,0,'YXZ');TV.g.scale.setScalar(TV.esc*F_);TV.g.visible=TV.visivel;TV.g.updateMatrixWorld(true);
+ const c=Math.cos(TV.pitch);/* o painel mora ao alcance do braço: mesma imagem na vista, só que perto, logo atrás da ponta do dedo */{let z=0;for(const m of M)if(m.vis&&!m.toca.on&&m.toca.ap>.9)z=Math.max(z,m.p[8].distanceTo(cabeca.position));if(z)TV.braco=ap(TV.braco,lim(z*1.09,.46,.74),.7,dt)}/* presa no quarto, ela fica na distância de verdade, para a pessoa poder andar em volta */const D_=TV.presa?TV.dist:TV.braco,F_=TV.perto=D_/TV.dist;TV.vira=TV.presa?volta((TV.vira??TV.yaw)+volta(TV.yaw-(TV.vira??TV.yaw))*(1-Math.exp(-9*dt))):TV.yaw;TV.g.position.set(-Math.sin(TV.yaw)*c,Math.sin(TV.pitch),-Math.cos(TV.yaw)*c).multiplyScalar(D_).add(TV.ancora||cabeca.position);if(TV.presa&&TV.ajuste)TV.g.position.add(TV.ajuste);costas.visible=!!TV.presa;TV.g.rotation.set(TV.pitch,TV.vira,0,'YXZ');TV.g.scale.setScalar(TV.esc*F_);TV.g.visible=TV.visivel;TV.g.updateMatrixWorld(true);
  let bE='',dH='';const antes=pon.map(p=>p.area?.id+(p.baixo?1:0)).join();
  // mãos
  for(const p of pon){if(p.tipo!=='mao')continue;const m=p.m,on=m.vis&&!m.oculta&&!m.ocupada&&TV.visivel&&!TV.surda;if(p.on&&!on)p.sumiu=performance.now();p.on=on;if(!on){if(!TV.pego||TV.pego.p!==p)p.baixo=false;p.pt=0;continue}

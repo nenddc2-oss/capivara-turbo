@@ -5,7 +5,7 @@ import{EST,ORDEM,ACES,retratos}from'./pele.js';
 import{CEN,CORDEM,poe,est}from'./cenarios.js';
 import{E as det,quantas,M}from'./maos.js';
 import{C,liga as ligaCam}from'./camera.js';
-import{K}from'./cabeca.js';
+import{K}from'./cabeca.js';import{P as Pr,prende,texto}from'./preso.js';
 export const FOTO={};
 export function fotografa(){Object.assign(FOTO,retratos(ORDEM.map(e=>({id:e,estilo:e})),200));sujo()}
 const P=TV.paginas;
@@ -50,6 +50,7 @@ P.ajustes={desenha(g){let y=128-TV.rola;g.save();g.beginPath();g.rect(0,118,LG,A
   if(V.estereo)lin('Tamanho da imagem','diminua se a borda ficar borrada nas lentes',yy=>pm('es',Math.round(cfg.escala*100)+'%',()=>{cfg.escala=lim(cfg.escala-.04,.6,1.2);salva();mede();sujo()},()=>{cfg.escala=lim(cfg.escala+.04,.6,1.2);salva();mede();sujo()},yy));
   if(V.estereo)lin('Curva da lente','mude se as linhas retas parecerem tortas',yy=>pm('cu',Math.round(cfg.curva*100)+'%',()=>{cfg.curva=lim(+(cfg.curva-.04).toFixed(2),0,.7);salva();mede();sujo()},()=>{cfg.curva=lim(+(cfg.curva+.04).toFixed(2),0,.7);salva();mede();sujo()},yy));
   if(V.estereo)lin('Distância entre os olhos','mude se estiver vendo dobrado',yy=>pm('la',cfg.lado,()=>{cfg.lado=lim(cfg.lado-4,-90,90);salva();mede();sujo()},()=>{cfg.lado=lim(cfg.lado+4,-90,90);salva();mede();sujo()},yy));
+  lin('Prender no quarto',texto(),yy=>ui.bot('pq',Pr.on?'Ligado':'Desligado',900,yy,200,60,()=>{prende(!Pr.on)},{ativo:Pr.on}));
   lin('Volume','',yy=>pm('vo',Math.round(cfg.vol*100)+'%',()=>{som.volume(cfg.vol-.1);som.clique();sujo()},()=>{som.volume(cfg.vol+.1);som.clique();sujo()},yy));
   lin('Câmera',C.ligada?`${C.lentes.length>2?'troque se ela não vir bem a sua mão':'ligada'}`:'desligada',yy=>ui.bot('cam',C.ligada?(C.lentes[cfg.lente]?.label?`Lente ${cfg.lente||'automática'}`:'Trocar'):'Ligar',860,yy,240,60,async()=>{if(C.ligada&&C.lentes.length>1){cfg.lente=(cfg.lente+1)%C.lentes.length;salva()}await ligaCam();sujo()}));
   lin('Encaixe da mão','aumente ou diminua até a linha cair em cima da sua mão',yy=>pm('fo',cfg.fovCam+'°',()=>{cfg.fovCam=lim(cfg.fovCam-2,48,100);salva();sujo()},()=>{cfg.fovCam=lim(cfg.fovCam+2,48,100);salva();sujo()},yy));

@@ -3,11 +3,17 @@ import * as T from 'three';
 import{cfg,lim,D2R,V,cena}from'./nucleo.js';
 import{poseEm}from'./cabeca.js';
 export const video=document.getElementById('cam');
+let vez=0;
 export const C={ligada:false,vw:640,vh:480,espelho:false,tQuadro:0,quadros:0,lentes:[],erro:'',novo:false,simulada:false};
 /* cópias do quadro: a mão achada e a imagem mostrada são sempre do mesmo instante */
 const cop=[0,1].map(()=>{const c=document.createElement('canvas');return{c,g:c.getContext('2d',{alpha:false,desynchronized:false}),t:0}});let ia=0;
 export const tex=new T.CanvasTexture(cop[0].c);tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false;tex.minFilter=T.LinearFilter;
 let fluxo=null;
+export let fonte=video;
+/* imagem que vem de outro lugar (a realidade aumentada): c é um desenho já com o quadro, f é o foco em pontos */
+export function externa(c,f=0){fonte=c||video;C.fx=c?f:0;if(c){C.ligada=true;C.espelho=false;C.erro=''}}
+export function entrega(t){pega(t)}
+export function para(){vez++;for(const t of video.srcObject?.getTracks()||[])t.stop();video.srcObject=null;C.torch=false}
 export async function liga(){
  C.erro='';if(!navigator.mediaDevices?.getUserMedia){C.erro='sem';return false}
  for(const t of video.srcObject?.getTracks()||[])t.stop();
@@ -20,16 +26,15 @@ export async function liga(){
  const st=s.getVideoTracks()[0].getSettings?.()||{};C.espelho=st.facingMode?st.facingMode==='user':!/Android|iPhone|iPad/i.test(navigator.userAgent);
  try{const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput');const tr=d.filter(x=>/back|rear|tr[aá]s|environment/i.test(x.label));C.lentes=[{label:'Automática'},...(tr.length?tr:d)]}catch{}
  C.ligada=true;C.erro='';laco();return true}
-let vez=0;
 function laco(){const eu=++vez;if('requestVideoFrameCallback'in video){const f=(n,m)=>{if(eu!==vez)return;pega(m.captureTime&&Math.abs(n-m.captureTime)<600?m.captureTime:n-55);video.requestVideoFrameCallback(f)};video.requestVideoFrameCallback(f)}else{let u=-1;const f=()=>{if(eu!==vez)return;if(video.currentTime!==u){u=video.currentTime;pega(performance.now()-60)}requestAnimationFrame(f)};f()}}
 export const aoQuadro=[];
-function pega(t){if(!video.videoWidth)return;C.vw=video.videoWidth;C.vh=video.videoHeight;C.quadros++;for(const f of aoQuadro)f(t)}
+function pega(t){const w=fonte===video?video.videoWidth:fonte.width;if(!w)return;C.vw=w;C.vh=fonte===video?video.videoHeight:fonte.height;C.quadros++;for(const f of aoQuadro)f(t)}
 /* guarda o quadro atual; devolve a cópia que ainda não aparece */
-export function copia(t){const k=cop[1-ia];if(k.c.width!==C.vw||k.c.height!==C.vh){k.c.width=C.vw;k.c.height=C.vh}k.g.drawImage(video,0,0,C.vw,C.vh);k.t=t;return k}
+export function copia(t){const k=cop[1-ia];if(k.c.width!==C.vw||k.c.height!==C.vh){k.c.width=C.vw;k.c.height=C.vh}k.g.drawImage(fonte,0,0,C.vw,C.vh);k.t=t;return k}
 let tw=0,th=0;
 export function mostra(k){ia=cop.indexOf(k);C.tQuadro=k.t;C.novo=true;if(tw!==k.c.width||th!==k.c.height){tex.dispose();tw=k.c.width;th=k.c.height}tex.image=k.c;tex.needsUpdate=true}
 /* lente: metros <-> imagem */
-export function foco(){const L=Math.max(C.vw,C.vh);return L/2/Math.tan(cfg.fovCam*D2R/2)}
+export function foco(){if(C.fx)return C.fx;const L=Math.max(C.vw,C.vh);return L/2/Math.tan(cfg.fovCam*D2R/2)}
 /* campo de visão que a imagem da câmera cobre num olho de proporção a */
 export function fovV(a){const f=foco();return C.vw/C.vh>a?2*Math.atan(C.vh/2/f)/D2R:2*Math.atan(C.vw/2/f/a)/D2R}
 /* fundo: a imagem do quarto atrás de tudo */

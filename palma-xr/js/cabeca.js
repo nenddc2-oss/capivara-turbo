@@ -24,13 +24,13 @@ export async function liga(){for(const E of[window.DeviceOrientationEvent,window
 /* giro medido pela câmera entra aqui */
 export function porImagem(ang){if(!ang)return;const n=performance.now();somaF+=Math.abs(ang[0]);if(!tG)tG=n;else if(n-tG>2500){/* giroscópio que não acompanha a imagem é trocado por ela, como no Quarto VR */if(K.giro){if(!K.falso&&somaF>.45&&somaG<somaF*.25){K.livre.yaw=yawDe(H[hi].q);K.falso=true}else if(K.falso&&somaG>.3&&somaG>somaF*.5){K.falso=false;K.yaw0=volta(K.livre.yaw-(yA||0))}}somaF=somaG=0;tG=n}
  if(K.giro){if(K.falso)K.livre.yaw=volta(K.livre.yaw-ang[0]);return}K.fonte='câmera';K.livre.yaw=volta(K.livre.yaw-ang[0]);if(!inc.ok)K.livre.pitch=lim(K.livre.pitch-ang[1],-1.3,1.3)}
-export function arrasta(dx,dy){K.livre.yaw=volta(K.livre.yaw+dx);K.livre.pitch=lim(K.livre.pitch+dy,-1.4,1.4);if(K.giro){K.yaw0=volta(K.yaw0+dx)}}
+export function arrasta(dx,dy){if(K.raq||K.semArrasto)return;K.livre.yaw=volta(K.livre.yaw+dx);K.livre.pitch=lim(K.livre.pitch+dy,-1.4,1.4);if(K.giro){K.yaw0=volta(K.yaw0+dx)}}
 export const olhaPara=(yaw,pitch=0)=>{K.livre.yaw=yaw;K.livre.pitch=pitch};
 /* a frente passa a ser para onde a pessoa olha agora */
-export function centra(alvo=0){v.set(0,0,-1).applyQuaternion(bruto);const y=Math.atan2(-v.x,-v.z);K.yaw0=volta(alvo-y);K.livre.yaw=alvo}
+export function centra(alvo=0){v.set(0,0,-1).applyQuaternion(bruto);const y=Math.atan2(-v.x,-v.z),a=K.giro&&!K.falso?K.yaw0:K.livre.yaw;K.yaw0=volta(alvo-y);K.livre.yaw=alvo;K.virou?.(volta((K.giro&&!K.falso?K.yaw0:alvo)-a))}
 const tmp=new T.Quaternion();
 /* onde a cabeça estava no instante t */
-export function poseEm(t,out=new T.Quaternion()){if(!K.giro||performance.now()-K.visto>1500){if(K.giro&&performance.now()-K.visto>4000)K.giro=false;e.set(inc.ok?inc.p:K.livre.pitch,K.livre.yaw,inc.ok?inc.r:0,'YXZ');return out.setFromEuler(e)}
+export function poseEm(t,out=new T.Quaternion()){if(K.raq)return out.copy(K.raq);if(!K.giro||performance.now()-K.visto>1500){if(K.giro&&performance.now()-K.visto>4000)K.giro=false;e.set(inc.ok?inc.p:K.livre.pitch,K.livre.yaw,inc.ok?inc.r:0,'YXZ');return out.setFromEuler(e)}
  let a=null,b=null;for(let k=0;k<90;k++){const h=H[(hi-k+90)%90];if(h.t<0)break;if(h.t<=t){a=h;break}b=h}
  if(!a)return out.copy((b||H[hi]).q);if(!b)return out.copy(a.q);return out.copy(a.q).slerp(b.q,(t-a.t)/(b.t-a.t))}
 export const yawDe=q=>{v.set(0,0,-1).applyQuaternion(q);return Math.atan2(-v.x,-v.z)};

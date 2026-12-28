@@ -1,13 +1,14 @@
 /* começo do app e o quadro a quadro */
 import * as T from 'three';
 import{R,V,cena,cabeca,mede,cfg,salva,som,lim,D2R,PI,vibra,reflexo}from'./nucleo.js';
-import*as Cab from'./cabeca.js';import*as Cam from'./camera.js';import*as Ma from'./maos.js';import*as Pe from'./pele.js';import*as Te from'./tela.js';import*as Ce from'./cenarios.js';import*as Pg from'./paginas.js';import{visor,botoesVisor,traco}from'./visor.js';
+import*as Cab from'./cabeca.js';import*as Cam from'./camera.js';import*as Ma from'./maos.js';import*as Pe from'./pele.js';import*as Te from'./tela.js';import*as Ce from'./cenarios.js';import*as Pg from'./paginas.js';import{visor,botoesVisor,traco}from'./visor.js';import*as Pr from'./preso.js';
 const $=i=>document.getElementById(i),{M,sim}=Ma,{TV,toque}=Te;
 export const ganchos={antes:[],olho:[],depois:[],toque:[]};
 let t0=0,quadros=0,tF=0,lento=0;
-function pinta(t){requestAnimationFrame(pinta);if(!V.rodando)return;/* a imagem da câmera só é copiada quando alguém vai mostrar ela */V.semCam=!Ce.passa()&&![cfg.mao,cfg.maoE].some(e=>e==='contorno'||e==='real');const dt=lim((t-t0)/1000,.001,.05);t0=t;quadros++;if(t-tF>1000){V.fps=Math.round(quadros*1000/(t-tF));quadros=0;tF=t;if(V.fps<26&&t>V.t0+9000){if(++lento>3&&V.qualidade>.62){V.qualidade*=.82;lento=0;mede()}}else lento=0}
+function laco(t){requestAnimationFrame(laco);pinta(t)}
+function pinta(t){if(!V.rodando)return;V.tPinta=performance.now();/* a imagem da câmera só é copiada quando alguém vai mostrar ela */V.semCam=!Ce.passa()&&![cfg.mao,cfg.maoE].some(e=>e==='contorno'||e==='real');const dt=lim((t-t0)/1000,.001,.05);t0=t;quadros++;if(t-tF>1000){V.fps=Math.round(quadros*1000/(t-tF));quadros=0;tF=t;if(V.fps<26&&t>V.t0+9000){if(++lento>3&&V.qualidade>.62){V.qualidade*=.82;lento=0;mede()}}else lento=0}
  const agora=performance.now(),pas=Ce.passa();
- Cab.poseEm(pas&&Cab.K.giro?Cam.C.tQuadro:agora,cabeca.quaternion);cabeca.updateMatrixWorld();
+ Cab.poseEm(pas&&Cab.K.giro?Cam.C.tQuadro:agora,cabeca.quaternion);Pr.passo(dt);cabeca.updateMatrixWorld();
  Ma.vigia(agora);if(!pas&&!sim.on)for(const m of M)if(m.vis)m.adianta(agora);if(sim.on){Ma.simula(M[0],sim,agora,V.olhos[0].cam)}
  for(const f of ganchos.antes)f(dt,t);
  Ce.passo(t);V.maoUltima=!sim.on&&(M[0].vis||M[1].vis)?agora:V.maoUltima&&agora-V.maoUltima<6000?V.maoUltima:0;Te.passo(t,dt);for(const f of ganchos.depois)f(dt,t);
@@ -38,22 +39,22 @@ addEventListener('wheel',e=>{if(sim.on)sim.rot+=e.deltaY*.002});
 let pm=0;ganchos.antes.push((dt,t)=>{for(const m of M){if(!m.vis||V.semChamar)continue;if(m.palmaMim>.72&&m.dobra[2]<.4&&m.dobra[3]<.45){m.tp=(m.tp||0)+dt}else m.tp=Math.max(0,(m.tp||0)-dt*3);m.tq=m.tp>.45&&m.pinca&&!m.ocupada&&!m.punho?(m.tq||0)+dt:0;if(m.tq>.3&&t-pm>1500){pm=t;if(V.chama)V.chama();else{Te.trazTela();Te.avisa('Trouxe a tela para cá')}}}});
 
 /* ---- entrar ---- */
-async function oculos(l){V.estereo=l;document.body.classList.toggle('vr',l);if(l){try{await document.documentElement.requestFullscreen?.({navigationUI:'hide'})}catch{}try{await screen.orientation.lock('landscape')}catch{}}else{try{screen.orientation.unlock?.()}catch{}$('oD').style.display='none'}mede();traco();dispatchEvent(new Event('oculos'));setTimeout(mede,400)}
+async function oculos(l){V.estereo=l;document.body.classList.toggle('vr',l);if(l){try{if(Pr.P.modo!=='ra')await document.documentElement.requestFullscreen?.({navigationUI:'hide'})}catch{}try{await screen.orientation.lock('landscape')}catch{}}else{try{screen.orientation.unlock?.()}catch{}$('oD').style.display='none'}mede();traco();dispatchEvent(new Event('oculos'));setTimeout(mede,400)}
 TV.paginas.ajustes.oculos=oculos;botoesVisor(()=>oculos(false));
 let trava=null;const acorda=async()=>{try{trava=await navigator.wakeLock?.request('screen')}catch{}};document.addEventListener('visibilitychange',()=>{if(!document.hidden&&V.rodando){acorda();som.liga()}});
 let carregou=null;const barraP=p=>{$('bp').style.width=Math.round(p*100)+'%'};
 const recado=s=>{$('st').textContent=s};
 async function base(){await Pe.carrega();mede();Pe.ambiente(reflexo());Pg.fotografa()}
 Pe.quarto(Ce.passa);const pronto=base().catch(e=>{recado('Não consegui abrir. Recarregue a página.');throw e});
-async function entra(modo,pag){som.liga();$('ini').classList.add('indo');recado('Abrindo a câmera…');const mov=Cab.liga();
- if(modo!=='dedo'){const c=Cam.liga();await mov;const ok=await c;if(!ok){recado(Cam.C.erro==='NotAllowedError'?'A câmera não foi liberada. Toque no cadeado do endereço, libere a câmera e tente de novo.':'Não achei uma câmera livre neste aparelho.');$('ini').classList.remove('indo');$('dedo').classList.add('dest');return}
+async function entra(modo,pag){som.liga();/* a realidade aumentada só abre dentro do toque no botão */const pre=modo==='dedo'?null:Pr.comeca();$('ini').classList.add('indo');recado('Abrindo a câmera…');const mov=Cab.liga();
+ if(modo!=='dedo'){const ra=pre&&await pre,c=ra?true:Cam.liga();await mov;const ok=await c;if(!ok){recado(Cam.C.erro==='NotAllowedError'?'A câmera não foi liberada. Toque no cadeado do endereço, libere a câmera e tente de novo.':'Não achei uma câmera livre neste aparelho.');$('ini').classList.remove('indo');$('dedo').classList.add('dest');return}
   recado('Aprendendo a ver a sua mão…');$('ini').classList.add('carga');carregou??=Ma.carrega(barraP);try{await carregou}catch(e){Ma.E.erro='falhou';carregou=null;recado('A leitura da mão não abriu. Dá para usar com o toque.');await new Promise(r=>setTimeout(r,1800))}}
  else await mov;
  await pronto;if(modo==='dedo'&&!Ma.E.pronto)Ma.E.simula=sim.on=true;Te.usaMira.on=cfg.mira||(modo==='vr'&&!Ma.E.pronto);
- if(modo==='vr'||/oculos/.test(location.search))await oculos(true);else{mede();try{await document.documentElement.requestFullscreen?.({navigationUI:'hide'})}catch{}mede();setTimeout(mede,400)}
- Ce.poe(modo==='dedo'&&cfg.cenario==='quarto'?'sala':cfg.cenario,false);acorda();V.rodando=true;if(pag)Te.vai(pag);V.t0=performance.now();document.body.classList.add('on');Cab.centra();setTimeout(()=>{Cab.centra();Te.avisa(modo==='dedo'?'Mova o dedo: a mão vai junto. Encoste para apertar':'Mostre a sua mão para a câmera',4200)},500);som.bom()}
-$('mao').onclick=()=>entra('mao');$('vr').onclick=()=>entra('vr');$('dedo').onclick=()=>entra('dedo');$('test')&&($('test').onclick=()=>entra('mao','teste'));
-requestAnimationFrame(pinta);
+ if(modo==='vr'||/oculos/.test(location.search))await oculos(true);else{mede();try{if(Pr.P.modo!=='ra')await document.documentElement.requestFullscreen?.({navigationUI:'hide'})}catch{}mede();setTimeout(mede,400)}
+ Ce.poe(modo==='dedo'&&cfg.cenario==='quarto'?'sala':cfg.cenario,false);if(Pr.P.on)Pr.verQuarto();acorda();V.rodando=true;if(pag)Te.vai(pag);V.t0=performance.now();document.body.classList.add('on');Cab.centra();setTimeout(()=>{Cab.centra();Te.avisa(modo==='dedo'?'Mova o dedo: a mão vai junto. Encoste para apertar':'Mostre a sua mão para a câmera',4200)},500);som.bom()}
+$('mao').onclick=()=>entra('mao');$('vr').onclick=()=>entra('vr');$('dedo').onclick=()=>entra('dedo');const bq=$('preso'),pq=()=>{bq.setAttribute('aria-pressed',!!cfg.preso);$('presoT').textContent=cfg.preso?'Ligado: ande pela casa e ela fica lá':'Desligado: a tela anda com você'};if(bq){bq.onclick=()=>{cfg.preso=!cfg.preso;salva();pq()};pq()}$('test')&&($('test').onclick=()=>entra('mao','teste'));
+V.pinta=pinta;requestAnimationFrame(laco);
 for(const m of['lados','anel','youtube','jogos'])import(`./${m}.js`).catch(e=>console.error(m,e));
-window.__p={V,TV,M,sim,cfg,Ma,Cab,Cam,Te,Ce,Pe,Pg,entra,cabeca,ganchos,R,cena,T,vai:Te.vai};
+window.__p={Pr,V,TV,M,sim,cfg,Ma,Cab,Cam,Te,Ce,Pe,Pg,entra,cabeca,ganchos,R,cena,T,vai:Te.vai};
 document.body.dataset.pronto='1';import('./medidor.js');
