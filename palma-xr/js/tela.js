@@ -12,8 +12,8 @@ const P=quadro(LG,AL),Dk=quadro(1120,150),Br=quadro(256,32,false),St=quadro(420,
 const plano=(q,w,h,z,o)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:q.t,transparent:true,depthWrite:false,toneMapped:false}));m.position.z=z;m.renderOrder=o;TV.g.add(m);return m};
 const YB=-TV.h/2;// base da tela
 export const painel=plano(P,TV.w,TV.h,0,1);
-const dock=plano(Dk,1.12,.15,.03,3),barra=plano(Br,.5,.0625,.035,3),stat=plano(St,.42,.072,.02,3);
-dock.position.y=YB-.115;barra.position.y=YB-.225;stat.position.y=TV.h/2+.062;
+export const DW=1.44;const dock=plano(Dk,DW,DW*150/1120,.03,3),barra=plano(Br,.5,.0625,.035,3),stat=plano(St,.42,.072,.02,3);
+dock.position.y=YB-.135;barra.position.y=YB-.285;stat.position.y=TV.h/2+.062;
 /* sombra leve atrás, para a tela se soltar do fundo */
 {const s=quadro(256,176);const g=s.g;g.filter='blur(14px)';g.fillStyle='rgba(0,0,0,.55)';g.beginPath();g.roundRect(26,24,204,128,16);g.fill();s.t.needsUpdate=true;const m=plano(s,TV.w*1.25,TV.h*1.375,-.02,0);m.position.y=-.03}
 /* buraco: deixa ver o vídeo que está atrás do desenho */
@@ -53,7 +53,7 @@ export const ui={g:P.g,hov:()=>pon.map(p=>p.area?.id),
  area(id,x,y,w,h,fn,o={}){const a={id,x,y,w,h,fn,...o};areas.push(a);const p=pon.find(p=>p.area?.id===id);return{sobre:!!p,aperta:!!(p&&p.baixo)}},
  bot(id,s,x,y,w,h,fn,{ic='',ativo=false,t=28,cor='',tc='',r=0,al='center'}={}){const e=this.area(id,x,y,w,h,fn),g=this.g;const k=e.aperta?.97:1;g.save();g.translate(x+w/2,y+h/2);g.scale(k,k);rr(g,-w/2,-h/2,w,h,r||h/2,cor||(ativo?COR.des:e.sobre?'#474d5b':COR.cart2),e.sobre?'#ffffff':'',4);const c=tc||(ativo||cor===COR.des?COR.tinta:COR.txt);
   if(ic&&s){g.font=fonte(600,t);const tw=Math.min(g.measureText(s).width,w-h);icone(g,ic,-tw/2-t*.35,0,t*.42,c);txt(g,s,-tw/2+t*.35,1,t,c,600,'left',w-h)}else if(ic)icone(g,ic,0,0,Math.min(w,h)*.24,c);else txt(g,s,al==='left'?-w/2+26:0,1,t,c,600,al,w-30);g.restore();return e},
- titulo(s,sub){txt(this.g,s,60,70,46,COR.txt,700);if(sub)txt(this.g,sub,60,116,25,COR.fraco,400,'left',1000)},
+ titulo(s,sub){this.bot('volta_','',52,34,80,80,()=>vai(TV.paginas[TV.pag]?.pai||'inicio'),{ic:'volta'});txt(this.g,s,156,sub?62:74,46,COR.txt,700);if(sub)txt(this.g,sub,156,106,25,COR.fraco,400,'left',900)},
  limpa(){const g=this.g;g.clearRect(0,0,LG,AL);const q=g.createLinearGradient(0,0,0,AL);q.addColorStop(0,'rgba(34,37,47,.95)');q.addColorStop(1,'rgba(18,20,26,.95)');rr(g,2,2,LG-4,AL-4,44,q,'rgba(255,255,255,.16)',3)}};
 export const sujo=()=>{TV.suja=true};
 export function avisa(s,ms=2600){TV.aviso=s;TV.avisoT=performance.now()+ms;TV.suja=true}
@@ -70,16 +70,17 @@ export function naTela(dir,z=0,o=v3(),org=cabeca.position){inv.copy(TV.g.matrixW
 const hit=v3();
 function onde(p){const h=naTela(p.dir,0,hit);if(!h)return'';p.lx=h.x;p.ly=h.y;const f=p.tipo==='toque'?1.25:1;
  if(h.y<barra.position.y+.05&&h.y>barra.position.y-.085*f&&Math.abs(h.x)<.36)return'barra';
- if(h.y<=dock.position.y+.085&&h.y>dock.position.y-.09&&Math.abs(h.x)<.62)return'dock';
+ if(h.y<=dock.position.y+.13&&h.y>dock.position.y-.1&&Math.abs(h.x)<DW/2+.08)return'dock';
  if(Math.hypot(h.x-canto.position.x,h.y-canto.position.y)<.06*f)return'canto';
- const g=p.tipo==='mao'?.09:0;if(Math.abs(h.x)<TV.w/2+g&&h.y<TV.h/2+g&&h.y>-TV.h/2-.01){p.x=lim((h.x/TV.w+.5)*LG,0,LG);p.y=lim((.5-h.y/TV.h)*AL,0,AL);return'painel'}return''}
+ const g=p.tipo==='mao'?.09:0;if(Math.abs(h.x)<TV.w/2+g&&h.y<TV.h/2+g&&h.y>-TV.h/2-.005){p.x=lim((h.x/TV.w+.5)*LG,0,LG);p.y=lim((.5-h.y/TV.h)*AL,0,AL);return'painel'}return''}
 const dockB=[['inicio','casa','Início'],['youtube','video','YouTube'],['jogos','jogo','Jogos'],['maos','mao','Mãos'],['cenarios','monte','Cenário'],['ajustes','ajuste','Ajustes']];
 let extra=null;/* botões do que está aberto (vídeo ou jogo) */
 export const botoes=l=>{extra=l;desenhaDock()};
 const lista=()=>extra||dockB.map(([p,ic,s])=>({id:p,ic,s,at:TV.pag===p||TV.paginas[TV.pag]?.pai===p,fn:()=>vai(p)}));
 let dHov='';
-function desenhaDock(){const g=Dk.g,L=lista(),n=L.length,w=Math.min(1120,n*142+44),x0=(1120-w)/2;g.clearRect(0,0,1120,150);rr(g,x0+3,14,w-6,122,61,'rgba(38,41,51,.9)','rgba(255,255,255,.2)',3);const pas=(w-44)/n;L.forEach((b,i)=>{b._x=x0+22+pas*(i+.5);b._r=pas/2;const s=dHov===b.id;if(b.at||s){g.beginPath();g.arc(b._x,75,49,0,TAU);g.fillStyle=b.at?COR.des:'rgba(255,255,255,.22)';g.fill()}icone(g,b.ic,b._x,s?66:75,s?23:27,b.at?COR.tinta:b.cor||COR.txt,5.5);if(s)txt(g,b.s,b._x,105,19,b.at?COR.tinta:COR.txt,600,'center',96)});Dk.t.needsUpdate=true}
-const dockEm=p=>{const x=(p.lx/1.12+.5)*1120;return lista().find(b=>Math.abs(b._x-x)<b._r)};
+let LD=[];/* os botões que estão desenhados agora, com o lugar de cada um */
+function desenhaDock(){const g=Dk.g,L=LD=lista(),n=L.length,w=Math.min(1120,n*142+44),x0=(1120-w)/2;g.clearRect(0,0,1120,150);rr(g,x0+3,14,w-6,122,61,'rgba(38,41,51,.9)','rgba(255,255,255,.2)',3);const pas=(w-44)/n;L.forEach((b,i)=>{b._x=x0+22+pas*(i+.5);b._r=pas/2;const s=dHov===b.id;if(b.at||s){g.beginPath();g.arc(b._x,75,49,0,TAU);g.fillStyle=b.at?COR.des:'rgba(255,255,255,.22)';g.fill()}icone(g,b.ic,b._x,s?66:75,s?23:27,b.at?COR.tinta:b.cor||COR.txt,5.5);if(s)txt(g,b.s,b._x,105,19,b.at?COR.tinta:COR.txt,600,'center',96)});Dk.t.needsUpdate=true}
+const dockEm=p=>{const x=(p.lx/DW+.5)*1120;let m=null,d=1e9;for(const b of LD){const k=Math.abs(b._x-x)-(p.bt?.id===b.id?14:0);if(k<d){d=k;m=b}}return d<(m?._r||0)+46?m:null};
 let brE='';
 function desenhaBarra(e){if(e===brE)return;brE=e;const g=Br.g;g.clearRect(0,0,256,32);const w=e==='pega'?190:e==='sobre'?210:170,h=e==='pega'?12:e==='sobre'?13:9;rr(g,128-w/2,16-h/2,w,h,h/2,e==='pega'?COR.des:e==='sobre'?'#ffffff':'rgba(255,255,255,.82)');Br.t.needsUpdate=true}
 let stE='';
@@ -94,7 +95,7 @@ function arrasta(dt){const k=TV.pego,p=k.p;if(!p.on||!p.baixo){if(!p.on&&perform
  else{const h=naTela(p.dir,0,hit);if(h)TV.alvo.esc=lim(k.e*Math.hypot(h.x,h.y)*TV.esc/k.x0,.5,2.2)}}
 export const guardaTela=()=>{};
 /* distância em que a tela e os botões cabem na vista */
-export function encaixa(fov,asp){if(TV.mexeu)return;const y=Math.tan(fov*D2R/2);TV.alvo.dist=lim(Math.max(.68/(y*.9),.84/(y*asp*.95)),1.1,3.8);TV.alvo.pitch=.015}
+export function encaixa(fov,asp){if(TV.mexeu)return;const y=Math.tan(fov*D2R/2);TV.alvo.dist=lim(Math.max(.72/(y*.92),.84/(y*asp*.95)),1.1,3.8);TV.alvo.pitch=.05}
 export function trazTela(){const y=yawDe(cabeca.quaternion),p=lim(pitchDe(cabeca.quaternion),-.5,.5);TV.alvo.yaw=y;TV.alvo.pitch=p-.03;avisaPos()}
 const avisaPos=()=>{som.pega();vibra(12)};
 const parado={p:0,de:null};
@@ -119,7 +120,7 @@ export function passo(t,dt){const a=TV.alvo;const v=TV.pego?22:14;TV.yaw+=volta(
   if(mao&&!p.baixo){p.hist.push({t,no:p.no,id:p.area?.id,bt:p.bt?.id});while(p.hist.length&&t-p.hist[0].t>260)p.hist.shift()}
   if(p.novo&&!era){p.baixo=true;p.solto=false;p.t0=t;p.pt=0;
    // vale o botão que estava na mira um instante antes: fechar os dedos sempre mexe a mão
-   if(mao&&!p.area&&!p.bt&&p.no!=='barra'){const h=[...p.hist].reverse().find(h=>h.id||h.bt||h.no==='barra');if(h){if(h.id){p.area=areas.find(a=>a.id===h.id)||null;p.no='painel'}else if(h.bt){p.bt=lista().find(b=>b.id===h.bt);p.no='dock'}else p.no='barra'}}
+   if(mao&&!p.area&&!p.bt&&p.no!=='barra'){const h=[...p.hist].reverse().find(h=>h.id||h.bt||h.no==='barra');if(h){if(h.id){p.area=areas.find(a=>a.id===h.id)||null;p.no='painel'}else if(h.bt){p.bt=LD.find(b=>b.id===h.bt);p.no='dock'}else p.no='barra'}}
    p.x0=p.x;p.y0=p.y;p.yl=p.y;p.mov=0;if((p.no==='barra'||p.no==='canto')&&!TV.pego)comeca(p,p.no);else if(p.area?.ja){p.area.fn?.(p);p.solto=true}else if(p.area?.puxa){}else if((p.area||p.bt)&&!(rola&&p.area)){p.solto=true;aperta(p)}}
   else if(p.novo&&era){if(p.no==='painel'){p.mov=Math.max(p.mov,Math.hypot(p.x-p.x0,p.y-p.y0));if(p.mov>(mao?80:34)&&rola&&!p.area?.puxa){TV.rola=lim(TV.rola-(p.y-p.yl)*1.3,0,TV.rolaMax);TV.suja=true}p.area?.puxa?.(p.x,p.y);p.yl=p.y}}
   else if(!p.novo&&era){p.baixo=false;if((!TV.pego||TV.pego.p!==p)&&!p.solto&&p.mov<(mao?120:50))aperta(p)}
