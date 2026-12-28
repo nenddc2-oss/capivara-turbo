@@ -122,7 +122,7 @@ export function passo(t,dt){const a=TV.alvo;const v=TV.pego?22:14;TV.yaw+=volta(
  // mãos
  for(const p of pon){if(p.tipo!=='mao')continue;const m=p.m,on=m.vis&&!m.oculta&&!m.ocupada&&TV.visivel&&!TV.surda;if(p.on&&!on)p.sumiu=performance.now();p.on=on;if(!on){if(!TV.pego||TV.pego.p!==p)p.baixo=false;p.pt=0;continue}
   // quando os dedos começam a fechar, a mira segura no lugar
-  const tc=m.toca,cai=(p.pv0??m.pincaV)-m.pincaV;p.pv0=ap(p.pv0??m.pincaV,m.pincaV,9,dt);if(!p.d0)p.d0=m.dirP.clone();const v=m.pinca?26:tc.on?14:tc.f>.12?3:m.pincaV<.45?5:m.pincaV<.62||cai>.1&&m.pincaV<.95?9:40;p.d0.lerp(m.dirP,1-Math.exp(-v*dt)).normalize();p.dir.copy(p.d0);p.novo=m.pinca||tc.on;p.dedo=tc.on&&!m.pinca}
+  const tc=m.toca,cai=(p.pv0??m.pincaV)-m.pincaV;p.pv0=ap(p.pv0??m.pincaV,m.pincaV,9,dt);if(!p.d0)p.d0=m.dirP.clone();const v=m.pinca?26:tc.on?14:tc.f>.12?3:m.pincaV<.45?5:m.pincaV<.62||cai>.1&&m.pincaV<.95?9:40;p.d0.lerp(m.dirP,1-Math.exp(-v*dt)).normalize();p.dir.copy(p.d0);p.novo=m.pinca||tc.on;p.dedo=tc.on&&!m.pinca;tc.segura=tc.on&&p.baixo&&!!(p.area?.puxa||TV.pego||!p.solto)}
  {const p=pon[3],y=usaMira.on&&!pon[0].on&&!pon[1].on&&TV.visivel;p.on=y;if(y){p.dir.set(0,0,-1).applyQuaternion(cabeca.quaternion);p.novo=false}else usaMira.p=0}
  parado.p=0;const rolaT=TV.rolaMax>0;for(const L of lados)L.k2='';
  for(const p of pon){if(!p.on){p.area=null;p.no='';p.cur.visible=false;continue}
