@@ -42,3 +42,7 @@ export function bytes(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;
 /* textura desenhada */
 export function quadro(w,h,mip=true){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.generateMipmaps=mip;t.minFilter=mip?T.LinearMipmapLinearFilter:T.LinearFilter;t.anisotropy=4;return{c,g:c.getContext('2d'),t}}
 export const ouvintes={passo:[]};
+
+/* reflexo para metal e vidro: um estúdio simples, feito uma vez */
+let refl=null;export function reflexo(){if(refl)return refl;const s=new T.Scene(),g=new T.SphereGeometry(10,24,16);s.add(new T.Mesh(g,new T.ShaderMaterial({side:T.BackSide,vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p;void main(){float y=normalize(p).y;gl_FragColor=vec4(mix(mix(vec3(.16,.15,.16),vec3(.42,.45,.52),smoothstep(-.4,.15,y)),vec3(.75,.8,.9),smoothstep(.1,.9,y)),1.);}'})));for(const[x,y,z,w,h,i]of[[-4,5,-3,4,2,9],[5,4,2,2,4,7],[0,7,3,5,2,8],[3,1,-6,1,3,4]]){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(i,i,i),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);s.add(m)}
+ const P=new T.PMREMGenerator(R);refl=P.fromScene(s,.03).texture;P.dispose();cena.environment=refl;cena.environmentIntensity=.55;return refl}

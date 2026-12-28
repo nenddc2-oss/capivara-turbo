@@ -87,11 +87,13 @@ function desenhaStat(){const n=new Date(),h=String(n.getHours()).padStart(2,'0')
 
 /* ---- segurar e mover ---- */
 const angD=d=>[Math.atan2(-d.x,-d.z),Math.asin(lim(d.y,-1,1))];
-function comeca(p,no){som.pega();vibra(18);const[a,b]=angD(p.dir);TV.pego={p,no,a:volta(TV.alvo.yaw-a),b:TV.alvo.pitch-b,z:p.m?.z||1,zl:p.m?.z||1,d:TV.alvo.dist,e:TV.alvo.esc,x0:Math.max(.05,Math.hypot(p.lx,p.ly)*TV.esc)}}
+function comeca(p,no){TV.mexeu=true;som.pega();vibra(18);const[a,b]=angD(p.dir);TV.pego={p,no,a:volta(TV.alvo.yaw-a),b:TV.alvo.pitch-b,z:p.m?.z||1,zl:p.m?.z||1,d:TV.alvo.dist,e:TV.alvo.esc,x0:Math.max(.05,Math.hypot(p.lx,p.ly)*TV.esc)}}
 function arrasta(dt){const k=TV.pego,p=k.p;if(!p.on||!p.baixo){if(!p.on&&performance.now()-(p.sumiu||0)<350)return;TV.pego=null;som.solta();vibra(10);guardaTela();return}
  if(k.no==='barra'){const[a,b]=angD(p.dir);TV.alvo.yaw=volta(a+k.a);TV.alvo.pitch=lim(b+k.b,-1,1.1);if(p.m){k.zl=ap(k.zl,p.m.z,6,dt);const r=k.zl/k.z,f=r>1.14?r-.14:r<.88?r+.12:1;TV.alvo.dist=lim(k.d*f*f,.9,4.5)}}
  else{const h=naTela(p.dir,0,hit);if(h)TV.alvo.esc=lim(k.e*Math.hypot(h.x,h.y)*TV.esc/k.x0,.5,2.2)}}
 export const guardaTela=()=>{};
+/* distância em que a tela e os botões cabem na vista */
+export function encaixa(fov,asp){if(TV.mexeu)return;const y=Math.tan(fov*D2R/2);TV.alvo.dist=lim(Math.max(.68/(y*.9),.84/(y*asp*.95)),1.1,3.8);TV.alvo.pitch=.015}
 export function trazTela(){const y=yawDe(cabeca.quaternion),p=lim(pitchDe(cabeca.quaternion),-.5,.5);TV.alvo.yaw=y;TV.alvo.pitch=p-.03;avisaPos()}
 const avisaPos=()=>{som.pega();vibra(12)};
 export const usaMira={on:false,t:0,id:'',p:0};
