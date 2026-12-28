@@ -14,3 +14,9 @@ MASSA BRUTA (jogo de física)
 
 RABIOLA (jogo da pipa)
 - Morro, casas, pipa, urubus, laços e sons: feitos em código para este app.
+
+ARSENAL (parede de armas do Massa Bruta)
+- Pistolas, revólveres, metrancas, fuzis, escopetas e snipers: "Ultimate Guns", de Quaternius (https://quaternius.com), CC0.
+- Uzis, bazucas, lança-chamas, granadas, facas, blasters, machados, picaretas, pás e martelos: Kenney (https://kenney.nl), CC0. Cores refeitas.
+- Fuzil M4, fuzil de precisão, escopeta A12, submetralhadora e sniper S90: pacotes CC0 de 3DModelsCC0 (https://3dmodelscc0.itch.io) e Poly Haven (https://polyhaven.com), CC0.
+- Pistola .40: "Service Pistol", Poly Haven, CC0.
