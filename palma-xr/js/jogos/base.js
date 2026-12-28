@@ -3,8 +3,8 @@ import * as T from 'three';
 import{R,V,palco,cabeca,lim,mix,PI,TAU,rnd,som,vibra,guarda,quadro,volta}from'../nucleo.js';
 import{TV,vai,botoes,rr,txt,par,icone,COR,LG,AL,sujo,encaixa,trazTela}from'../tela.js';
 import{M,sim}from'../maos.js';
-import*as Ce from'../cenarios.js';import*as Cam from'../camera.js';import{cena}from'../nucleo.js';
-import{centra}from'../cabeca.js';
+import*as Ce from'../cenarios.js';import*as Cam from'../camera.js';import{cena,cfg}from'../nucleo.js';
+import{centra,K}from'../cabeca.js';
 import{retratos}from'../pele.js';
 import{ganchos}from'../principal.js';
 export{T,V,M,sim,cabeca,lim,mix,PI,TAU,rnd,som,vibra,guarda,quadro,volta,TV,rr,txt,par,icone,COR,LG,AL,sujo,R};
@@ -45,12 +45,13 @@ TV.paginas.jogo={pai:'jogos',desenha(g,ui){const d=J.on;if(!d)return;
  if(J.est==='fim'){const r=J.res;txt(g,r.titulo,LG/2,110,54,COR.txt,800,'center');txt(g,fmt(r.pontos),LG/2,250,150,COR.des,800,'center');txt(g,r.novo?'Novo recorde!':`${r.unidade}   recorde ${fmt(r.rec)}`,LG/2,356,34,r.novo?COR.des:COR.fraco,600,'center');r.linhas.forEach((l,i)=>txt(g,l,LG/2,420+i*42,29,COR.txt,500,'center'));ui.bot('dn','Jogar de novo',LG/2-420,620,400,100,()=>comeca(J.modo),{cor:COR.des,t:34});ui.bot('in','Início',LG/2+20,620,190,100,()=>{J.est='menu';sujo()},{t:32});ui.bot('sr','Sair',LG/2+230,620,190,100,()=>sai(),{t:32});return}
  if(d.painel)d.painel(g,ui);else placar(g)},passo(){if(J.msg&&performance.now()>J.msgT){J.msg='';sujo()}}};
 const fmt=n=>typeof n==='number'?(Math.round(n*10)/10).toLocaleString('pt-BR'):n;
-export function placar(g,y0=0){const L=J.hud,w=1160/Math.max(1,L.length);L.forEach(([n,v,c],i)=>{const x=60+w*(i+.5);txt(g,n,x,150+y0,40,COR.fraco,600,'center',w-20);txt(g,fmt(v),x,280+y0,L.length>3?120:160,c||COR.txt,800,'center',w-20)});if(J.msg){rr(g,60,480+y0,1160,180,40,COR.des);txt(g,J.msg,LG/2,572+y0,64,COR.tinta,800,'center',1100)}}
+export function placar(g,y0=0){const L=J.hud,w=1160/Math.max(1,L.length);L.forEach(([n,v,c],i)=>{const x=60+w*(i+.5);txt(g,n,x,150+y0,40,COR.fraco,600,'center',w-20);txt(g,fmt(v),x,280+y0,L.length>2?118:160,c||COR.txt,800,'center',w-20)});if(J.msg){rr(g,60,480+y0,1160,180,40,COR.des);txt(g,J.msg,LG/2,572+y0,64,COR.tinta,800,'center',1100)}}
 let hV='';export const mostraHud=(...L)=>{const k=JSON.stringify(L);if(k!==hV){hV=k;J.hud=L;sujo()}};
 
 /* ---- espelho: quando a câmera não acha a mão, mostra o que ela está vendo ---- */
-let es=null,esT=0,esU=0;function espelho(dt,t){const falta=J.on&&J.est==='joga'&&Cam.C.ligada&&!sim.on&&!M[0].vis&&!M[1].vis&&!J.semMao;esT=falta?esT+dt:0;const v=esT>2.2;if(!v){if(es)es.g.visible=false;return}
- if(!es){const tx=new T.Texture(Cam.video);tx.colorSpace=T.SRGBColorSpace;tx.minFilter=T.LinearFilter;tx.generateMipmaps=false;const q=quadro(512,72,false);rr(q.g,0,0,512,72,36,'#d6ff3f');txt(q.g,'Ponha a mão aqui dentro',256,37,34,'#14161c',700,'center');q.t.needsUpdate=true;const mt=o=>new T.MeshBasicMaterial({depthTest:false,depthWrite:false,toneMapped:false,transparent:true,...o});const g=new T.Group(),a=new T.Mesh(new T.PlaneGeometry(1,1),mt({map:tx})),b=new T.Mesh(new T.PlaneGeometry(1.03,1.03),mt({color:0xd6ff3f})),c=new T.Mesh(new T.PlaneGeometry(.3,.3*72/512),mt({map:q.t}));b.renderOrder=80;a.renderOrder=81;c.renderOrder=82;g.add(b,a,c);cena.add(g);es={g,a,b,c,tx}}
+let es=null,esT=0,esU=0,esA=0;function espelho(dt,t){esA=K.andando&&cfg.passos!==false?1.2:Math.max(0,esA-dt);const perigo=J.on&&J.on.anda&&J.est==='joga'&&esA>0&&Cam.C.ligada&&!sim.on;const falta=J.on&&J.est==='joga'&&Cam.C.ligada&&!sim.on&&!M[0].vis&&!M[1].vis&&!J.semMao;esT=falta?esT+dt:0;const v=perigo||esT>2.2;if(!v){if(es)es.g.visible=false;return}
+ if(!es){const tx=new T.Texture(Cam.video);tx.colorSpace=T.SRGBColorSpace;tx.minFilter=T.LinearFilter;tx.generateMipmaps=false;const q=quadro(512,72,false);const mt=o=>new T.MeshBasicMaterial({depthTest:false,depthWrite:false,toneMapped:false,transparent:true,...o});const g=new T.Group(),a=new T.Mesh(new T.PlaneGeometry(1,1),mt({map:tx})),b=new T.Mesh(new T.PlaneGeometry(1.03,1.03),mt({color:0xd6ff3f})),c=new T.Mesh(new T.PlaneGeometry(.3,.3*72/512),mt({map:q.t}));b.renderOrder=80;a.renderOrder=81;c.renderOrder=82;g.add(b,a,c);cena.add(g);es={g,a,b,c,tx,q}}
+ const fr=perigo?'Olhe por onde anda':'Ponha a mão aqui dentro';if(es.fr!==fr){es.fr=fr;const c=es.q;rr(c.g,0,0,512,72,36,perigo?'#ffb02e':'#d6ff3f');txt(c.g,fr,256,37,34,'#14161c',700,'center');c.t.needsUpdate=true;es.b.material.color.set(perigo?'#ffb02e':'#d6ff3f')}
  const w=.34,h=w*Cam.C.vh/Cam.C.vw,k=h>.4?.4/h:1;es.a.scale.set((Cam.C.espelho?-1:1)*w*k,h*k,1);es.a.material.side=T.DoubleSide;es.b.scale.set(w*k,h*k,1);es.c.position.y=h*k/2+.035;es.g.visible=true;es.g.position.set(0,-.24,-1).applyQuaternion(cabeca.quaternion).add(cabeca.position);es.g.quaternion.copy(cabeca.quaternion);if(t-esU>110&&Cam.video.videoWidth){esU=t;es.tx.needsUpdate=true}}
 ganchos.antes.push(espelho);
 /* ---- efeitos ---- */

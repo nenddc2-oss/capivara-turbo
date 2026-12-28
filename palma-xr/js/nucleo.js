@@ -5,7 +5,7 @@ export const lim=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,ap=(a,b,v,dt)=>a+
 export const guarda={le(k,d){try{const v=localStorage.getItem('palma-'+k);return v==null?d:JSON.parse(v)}catch{return d}},poe(k,v){try{localStorage.setItem('palma-'+k,JSON.stringify(v))}catch{}}};
 export const cfg=Object.assign({mao:'esqueleto',aces:{},cenario:'quarto',fovCam:66,vol:.7,escala:1,ipd:.063,mao2:false,lente:0,mira:false,nome:''},guarda.le('cfg',{}));
 /* lentes já ajustadas no Quarto VR valem aqui também */
-{let q={};try{q=JSON.parse(localStorage.getItem('vr-cfg')||'{}')||{}}catch{}const n=(v,d)=>typeof v==='number'&&isFinite(v)?v:d;if(cfg.lenteOk!==1){cfg.escala=lim(n(q.scale,.82),.5,1);cfg.lado=lim(n(q.ipd,0),-80,80);cfg.alt=lim(n(q.dy,0),-80,80);cfg.lenteOk=1}}
+{let q={};try{q=JSON.parse(localStorage.getItem('vr-cfg')||'{}')||{}}catch{}const n=(v,d)=>typeof v==='number'&&isFinite(v)?v:d;/* as duas imagens coladas, sem risco nem moldura; quem quiser diminui nos Ajustes */if(cfg.lenteOk!==2){cfg.escala=1;cfg.lado=0;cfg.alt=0;cfg.lenteOk=2}}
 export const salva=()=>guarda.poe('cfg',cfg);
 
 export const tela=document.getElementById('gl');
@@ -20,7 +20,7 @@ export function mede(){
  V.W=innerWidth;V.H=innerHeight;V.dpr=Math.min(V.estereo?1.6:1.75,devicePixelRatio||1)*V.qualidade;
  R.setPixelRatio(V.dpr);R.setSize(V.W,V.H,false);
  const s=V.estereo?cfg.escala:1;
- if(V.estereo){const w=V.W/2;V.olhos=[0,1].map(i=>({i,x:i*w+w*(1-s)/2+(i?1:-1)*cfg.lado,y:V.H*(1-s)/2+cfg.alt,w:w*s,h:V.H*s,cam:i?camD:camE,dx:(i?1:-1)*cfg.ipd/2}))}
+ if(V.estereo){const w=V.W/2;V.olhos=[0,1].map(i=>({i,x:i*w+w*(1-s)/2+(i?1:-1)*cfg.lado,y:V.H*(1-s)/2+cfg.alt,w:w*s+(i&&s===1?1:0),h:V.H*s,cam:i?camD:camE,dx:(i?1:-1)*cfg.ipd/2}))}
  else V.olhos=[{i:0,x:0,y:0,w:V.W,h:V.H,cam:camE,dx:0}];
 }
 addEventListener('resize',mede);

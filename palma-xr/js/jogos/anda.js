@@ -1,5 +1,5 @@
 /* teleporte: aponte para o chão e abaixe o polegar três vezes. Serve para qualquer jogo de andar */
-import{T,V,cabeca,lim,PI,TAU,som,vibra,CH,v3,quadro}from'./base.js';
+import{K,yawDe}from'../cabeca.js';import{cfg}from'../nucleo.js';import{T,V,cabeca,lim,PI,TAU,som,vibra,CH,v3,quadro}from'./base.js';
 /* polegar abaixado sobre a mão: distância da ponta até o dedo do meio, que cai pela metade ou mais em qualquer pose */
 class Bate{constructor(){this.zera()}zera(){this.max=.72;this.alto=false;this.t=9}
  passo(v,dt){this.t+=dt;this.max=Math.max(.6,Math.min(1.25,Math.max(v,this.max*(1-dt*.15))));if(v>this.max*.78)this.alto=true;else if(this.alto&&v<this.max*.64){this.alto=false;if(this.t<.12)return false;this.t=0;return true}return false}}
@@ -26,3 +26,8 @@ export class Anda{
  vai(p){const a=cabeca.position,dx=p.x-a.x,dz=p.z-a.z;a.x=p.x;a.z=p.z;pisca();som.chiado({d:.22,f:500,f2:2600,v:.18});som.nota(300,{d:.2,f2:900,v:.1});vibra(35);this.vezes++;this.foi(dx,dz)}
  /* depois das mãos: desenha a marca */
  mostra(dt,t){const o=this.o;this.e+=((this.on?1:0)-this.e)*(1-Math.exp(-14*dt));o.visible=this.e>.03;if(o.visible){o.position.copy(this.alvo);o.position.y+=.012;const d=a_.copy(this.alvo).distanceTo(cabeca.position),k=this.e*Math.max(1,d*.24);o.scale.set(k,Math.max(1,d*.2)*this.e,k);this.disco.material.opacity=.2+.1*Math.sin(t/160);this.anel.scale.setScalar(1+.05*Math.sin(t/160));this.pl.rotation.y=Math.atan2(cabeca.position.x-this.alvo.x,cabeca.position.z-this.alvo.z);this.b.forEach((b,i)=>{const c=i<this.n;b.material.color.set(c?'#d6ff3f':'#ffffff');b.material.opacity=c?1:.45;b.scale.setScalar(c?1.35:1)})}this.on=false;this.n=0}}
+
+/* andar com os próprios passos: o celular sente a pessoa andando (vale andar no lugar) e o jogo vai para onde ela olha */
+export class Caminha{constructor({ajeita=p=>p}={}){this.ajeita=ajeita;this.v=0;this.n=K.passos;this.p=v3()}
+ passo(dt){const on=cfg.passos!==false&&K.andando;if(on&&!this.on){/* os primeiros passos foram gastos para ter certeza: devolve um pedaço */this.v=(K.velPasso||1)*1.5}this.on=on;this.v+=((on?K.velPasso||1:0)-this.v)*(1-Math.exp(-dt*(on?4:9)));if(K.passos!==this.n){this.n=K.passos;if(on){som.chiado({d:.07,f:260,q:.7,v:.16});som.nota(88,{d:.07,f2:50,v:.14})}}
+  if(this.v<.03)return false;const y0=yawDe(cabeca.quaternion),a=cabeca.position,d=this.v*dt,l=this.lado||1;/* coisa no caminho: contorna pelo lado */for(const g of[0,.5*l,.95*l,1.35*l,-.5*l,-.95*l,-1.35*l]){const y=y0+g;this.p.set(a.x-Math.sin(y)*d,a.y,a.z-Math.cos(y)*d);this.ajeita(this.p);if(Math.hypot(this.p.x-a.x,this.p.z-a.z)>d*.55&&-(this.p.x-a.x)*Math.sin(y0)-(this.p.z-a.z)*Math.cos(y0)>0){if(g)this.lado=Math.sign(g);a.x=this.p.x;a.z=this.p.z;return true}}return true}}

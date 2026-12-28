@@ -2,7 +2,7 @@
 import*as C from'../../lib/cannon.js';
 import{T,J,V,M,sim,cabeca,lim,mix,PI,TAU,rnd,som,vibra,CH,v3,abre,fim,recado,mostraHud,faisca,letras,sombra,Gatilho,gravados,grav,lado,metal,baque,rr,txt,COR,LG,TV,sujo,placar,quadro}from'./base.js';
 import{peca,Peca,movel,CX,carregaMoveis,carregaArmas,arma,pintura,manchas,MP}from'../pecas.js';
-import{Anda,noChao}from'./anda.js';import{APPS}from'../paginas.js';import{luz}from'../nucleo.js';import{pon}from'../tela.js';
+import{Anda,Caminha,noChao}from'./anda.js';import{APPS}from'../paginas.js';import{luz}from'../nucleo.js';import{pon}from'../tela.js';
 let W=null,G=null,OB=[],RB=[],BA=[],AL_=[],fila=[],modo='',S={},acum=0,HS=[],GA_=null;
 const E1=1,E2=2,E4=4,E8=8,E16=16,a_=v3(),b_=v3(),c_=v3(),d_=v3(),e_=v3(),q_=new T.Quaternion(),q2=new T.Quaternion(),m4=new T.Matrix4(),UP=v3(0,1,0);
 const cv=(o,v)=>o.set(v.x,v.y,v.z);
@@ -138,7 +138,7 @@ const aberta=(h,dt)=>{const m=h.m;h.id=m.dobra[1]<.36?(h.id||0)+dt:0;return h.to
 /* punho de verdade tem o indicador dobrado; com o indicador esticado a mão está apontando para andar */
 const punho=(h,dt)=>{const f=h.m.dobra[1];h.ab=Math.min((h.ab??f)+dt*.3,f);return h.pg=h.m.punho};
 const aponta=m=>m.dobra[1]<.42&&(m.dobra[2]+m.dobra[3])/2>.5;
-let AN=null;const ajeita=p=>{p.x=lim(p.x,-6.7,6.7);p.z=lim(p.z,-10,3);for(const[x,z,r]of[[...CARGA,1.25],[-6.4,-8.6,1.75],[6.5,-7.2,1.75]]){const dx=p.x-x,dz=p.z-z,l=Math.hypot(dx,dz)||.01;if(l<r){p.x=x+dx/l*r;p.z=z+dz/l*r}}p.x=lim(p.x,-6.7,6.7);p.z=lim(p.z,-10,3);return p};
+let AN=null,CA=null;const ajeita=p=>{p.x=lim(p.x,-6.7,6.7);p.z=lim(p.z,-10,3);for(const[x,z,r]of[[...CARGA,1.25],[-6.4,-8.6,1.75],[6.5,-7.2,1.75]]){const dx=p.x-x,dz=p.z-z,l=Math.hypot(dx,dz)||.01;if(l<r){p.x=x+dx/l*r;p.z=z+dz/l*r}}p.x=lim(p.x,-6.7,6.7);p.z=lim(p.z,-10,3);return p};
 /* o que está nas mãos vai junto */
 const foi=(dx,dz)=>{for(const h of HS){h.novo=true;h.c.x+=dx;h.c.z+=dz;const u=h.u;if(!u)continue;for(const b of u.robo?u.robo.P:[u.b]){b.position.x+=dx;b.position.z+=dz;b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position);b.velocity.setZero()}}};
 const centro=u=>u.robo?u.b.position:u.b.position;
@@ -195,14 +195,14 @@ function ondaNova(){S.onda++;const n=S.onda,L=[];const q=(k,c)=>{for(let i=0;i<c
  const br={2:'rajada',3:'gas',4:'trovao'}[n]||esc_(['gas','bola','gas']);const u=cria('caixa',rnd(-1,1),CH+4.6,-1.9,{ry:rnd(3)});u.brinde=br;u.vida=20;u.g.children[0].material=MP;const f=peca('fita',p=>{p.re(.41,.41,.06,ve,0,0,0,{r:.5});p.re(.06,.41,.41,ve,0,0,0,{r:.5});p.to(.05,.015,ve,-.05,.23,0,{ry:.6});p.to(.05,.015,ve,.05,.23,0,{ry:-.6})});u.g.add(f)}
 const esc_=l=>l[Math.random()*l.length|0];
 
-const JOGO={id:'massa',nome:'Massa Bruta',sub:'Os eletrodomésticos se revoltaram. Agarre, jogue, bata e atire!',mao:'Feche a mão para agarrar',luz:[1.0,2.5,0xfff0d8,0x7a6a58],
- passos:[{txt:'Mão aberta: aponte para uma coisa',mao:{dobra:[.1,.02,0,.03,.06]}},{txt:'Feche a mão: a coisa voa até você',mao:{dobra:[1,1,1,1,1]}},{txt:'Abra num tranco: arremessa',mao:{dobra:[.2,.2,.2,.25,.3],incl:-.7}},{txt:'Com arma: levante e abaixe o polegar',mao:{dobra:[0,1,1,1,1],vira:.9}},{txt:'Aponte para o chão e abaixe o polegar 3 vezes: você vai',mao:{dobra:[0,0,1,1,1],vira:.5}}],
+const JOGO={id:'massa',anda:true,nome:'Massa Bruta',sub:'Os eletrodomésticos se revoltaram. Agarre, jogue, bata e atire!',mao:'Feche a mão para agarrar',luz:[1.0,2.5,0xfff0d8,0x7a6a58],
+ passos:[{txt:'Mão aberta: aponte para uma coisa',mao:{dobra:[.1,.02,0,.03,.06]}},{txt:'Feche a mão: a coisa voa até você',mao:{dobra:[1,1,1,1,1]}},{txt:'Abra num tranco: arremessa',mao:{dobra:[.2,.2,.2,.25,.3],incl:-.7}},{txt:'Com arma: levante e abaixe o polegar',mao:{dobra:[0,1,1,1,1],vira:.9}},{txt:'Ande no lugar: você anda no jogo. Ou aponte para o chão e abaixe o polegar 3 vezes',mao:{dobra:[0,0,1,1,1],vira:.5}}],
  modos:[{id:'invasao',nome:'Invasão',sub:'proteja as 5 baterias'},{id:'alvos',nome:'Alvos',sub:'60 segundos de pontaria'},{id:'livre',nome:'Bagunça livre',sub:'crie o que quiser'}],
  tv:m=>m==="livre"?{yaw:1.62,pitch:-.02,dist:2.3,esc:.85,toca:true}:{yaw:0,pitch:.185,dist:10.6,esc:1.75},
  async monta(g){G=g;OB=[];RB=[];BA=[];AL_=[];RI=[];CLA=[];ON=[];HS=[];fila=[];S={dep:[]};await Promise.all([carregaMoveis(),carregaArmas(),gravados('bate','vidro','fogo')]);
   W=new C.World({gravity:PZ(0,-9.4,0),allowSleep:true});W.broadphase=new C.SAPBroadphase(W);W.solver.iterations=8;W.defaultContactMaterial.friction=.42;W.defaultContactMaterial.restitution=.16;W.defaultContactMaterial.contactEquationStiffness=4e7;const nb=W.broadphase.needBroadphaseCollision;W.broadphase.needBroadphaseCollision=function(a,b){return a.robo&&a.robo===b.robo?false:nb.call(this,a,b)};
   this.sol={p:luz.sol.position.clone(),t:luz.sol.target.position.clone()};luz.sol.position.set(3.2,6,2.6);luz.sol.target.position.set(.2,-1.5,-3.6);luz.sol.target.updateMatrixWorld();sombra(luz.sol,{r:6.5,longe:18});
-  galpao();for(const m of M)HS.push(new Punho(m));AN=new Anda(g,{ajeita,foi});modo='livre';arruma('mostra')},
+  galpao();for(const m of M)HS.push(new Punho(m));AN=new Anda(g,{ajeita,foi});CA=new Caminha({ajeita});modo='livre';arruma('mostra')},
  comeca(m){modo=m;arruma(m);sim.jogo=true;recado(m==='invasao'?'Proteja as baterias!':m==='alvos'?'Acerte os alvos. O X não!':'Bagunça livre',2600)},
  para(){for(const h of HS)solta(h,true);const s=document.getElementById('solta');if(s)s.style.display='none';for(const m of M)m.ocupada=false;for(const h of HS)h.marca.visible=h.raio.visible=h.ponto.visible=false;cabeca.position.set(0,0,0)},
  fecha(){luz.sol.castShadow=false;luz.sol.shadow.map?.dispose();luz.sol.shadow.map=null;luz.sol.position.copy(this.sol.p);luz.sol.target.position.copy(this.sol.t);luz.sol.target.updateMatrixWorld();W=null;OB=[];RB=[];sim.dobra=[.15,.08,.1,.14,.2];sim.baixo=sim.lado_=0;sim.incl=-.35;sim.z=.42},
@@ -211,7 +211,7 @@ const JOGO={id:'massa',nome:'Massa Bruta',sub:'Os eletrodomésticos se revoltara
  painel(g,ui){if(modo!=='livre')return placar(g);txt(g,'Criar',60,66,44,COR.txt,700);const L=[['caixa'],['barril'],['gas'],['bola'],['pneu'],['geladeira'],['cadeira'],['garrafa'],['@micro','Robô'],['@cafe','Cafeteira'],['@fogao','Fogão vivo'],['@lustre','Lustre'],['@gela','Geladeira viva'],['raio'],['rajada'],['trovao']];L.forEach(([k,n],i)=>ui.bot('c'+k,n||TI[k].n,60+(i%4)*292,112+(i/4|0)*122,280,108,()=>surge(k),{t:29,r:26,cor:k[0]==='@'?'#4a3570':TI[k]?.arma?'#5a4416':''}));ui.bot('lua',S.lua?'Lua: ligada':'Gravidade da Lua',60,620,570,100,()=>{S.lua=!S.lua;W.gravity.set(0,S.lua?-1.6:-9.4,0);for(const u of OB)u.b.wakeUp();sujo()},{ativo:S.lua,t:32});ui.bot('lp','Arrumar tudo',650,620,570,100,()=>{arruma('livre')},{t:32})},
  passo(dt,t){
   for(const u of S.dep.splice(0))if(u[0]>J.t)S.dep.push(u);else if(u[3])u[3]();else if(u[2])machuca(u[1],u[2]);else explode(u[1]);
-  for(const h of HS)mao(h,dt,t);AN.mostra(dt,t);
+  for(const h of HS)mao(h,dt,t);AN.mostra(dt,t);CA.passo(dt);
   if(modo==='invasao'){if(S.fila.length){S.prox-=dt;if(S.prox<=0){const p=esc_(PORTAS);const k=S.fila.pop();novoRobo(k,p[0]+rnd(-.4,.4),p[1]+.4);S.prox=Math.max(.7,2.6-S.onda*.16);baque({x:p[0],y:CH,z:p[1]},.2,70)}}else if(!RB.some(r=>r.vivo)&&J.t>2.5){S.esp=(S.esp??3)-dt;if(S.onda&&!S.lim){S.lim=1;S.esp=5;const b=S.onda*150;S.pts+=b;recado(`Onda ${S.onda} limpa! +${b}`,2400);som.bom();if(BA.length<5&&S.onda%3===0){const us=BA.map(b=>b.i);novaBat([0,1,2,3,4].find(i=>!us.includes(i)))}/* baterias caídas voltam */for(const b of BA)if(!b.mao&&!b.u.fixo){const i=b.i;tira(b.u);BA.splice(BA.indexOf(b),1);novaBat(i)}}if(S.esp<=0){S.lim=0;S.esp=3;ondaNova()}}
    mostraHud(['Onda',Math.max(1,S.onda)],['Baterias',BA.length,BA.length<3?'#ff7a6b':'#5ff0b0'],['Pontos',S.pts,COR.des]);if(!BA.length){fim(S.pts,[`Você chegou na onda ${S.onda}`,`${S.mort} robôs desmontados`],{titulo:'Levaram todas as baterias'});return}}
   else if(modo==='alvos'){for(const a of AL_)a.passo(dt);const r=Math.max(0,60-J.t);mostraHud(['Tempo',Math.ceil(r),r<10?'#ff7a6b':''],['Seguidos',S.comb],['Pontos',S.pts,COR.des]);if(r<=0){fim(S.pts,[`${S.mort} alvos acertados`],{titulo:'Tempo!'});return}}

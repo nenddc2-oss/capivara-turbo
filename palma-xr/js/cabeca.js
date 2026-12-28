@@ -1,6 +1,6 @@
 /* cabeça: giroscópio (ou a imagem da câmera), com histórico para a tela não balançar */
 import * as T from 'three';
-import{PI,D2R,cabeca,volta,lim}from'./nucleo.js';
+import{PI,D2R,cabeca,volta,lim}from'./nucleo.js';import{Passos}from'./passos.js';
 export const K={giro:false,visto:0,fonte:'nada',yaw0:0,livre:{yaw:0,pitch:0},passos:0,tPasso:0,acc:0,anda:0};
 const e=new T.Euler(),q1=new T.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2),qz=new T.Quaternion(),Z=new T.Vector3(0,0,1),Y=new T.Vector3(0,1,0),bruto=new T.Quaternion(),qy=new T.Quaternion(),v=new T.Vector3();
 const H=[];for(let i=0;i<90;i++)H.push({t:-1,q:new T.Quaternion()});let hi=0;
@@ -17,11 +17,9 @@ let nMov=0;
 const inc={p:0,r:0,ok:false};
 function mov(ev){const g=ev.accelerationIncludingGravity;if(!g||g.x==null)return;nMov++;const t=performance.now();
  const a=angT(),c=Math.cos(a),s=Math.sin(a),sg=/iPhone|iPad/.test(navigator.userAgent)?-1:1,x=sg*(g.x*c-g.y*s),y=sg*(g.x*s+g.y*c),z=sg*g.z;const n=Math.hypot(x,y,z)||1;
- const p=Math.asin(lim(-z/n,-1,1)),r=Math.atan2(x,y);inc.p+=(p-inc.p)*.12;inc.r+=volta(r-inc.r)*.12;inc.ok=true;passo(n,t);if(ev.rotationRate?.alpha!=null&&!temAlfa)K.rot=1}
-/* passo: o corpo sobe e desce no ritmo de quem anda */
-let med=9.8,liso=0,alto=false,ult=0;const ritmo=[];
-function passo(n,t){med+=(n-med)*.02;liso+=((n-med)-liso)*.25;K.acc=liso;if(!alto&&liso>.75){alto=true;const d=t-ult;if(d>240){if(d<1000)ritmo.push(d);else ritmo.length=0;ult=t;K.tPasso=t;K.passos++;if(ritmo.length>5)ritmo.shift()}}else if(alto&&liso<.15)alto=false;
- K.ritmo=t-ult<900&&ritmo.length>=2?ritmo.reduce((a,b)=>a+b,0)/ritmo.length:0}
+ const p=Math.asin(lim(-z/n,-1,1)),r=Math.atan2(x,y);inc.p+=(p-inc.p)*.12;inc.r+=volta(r-inc.r)*.12;inc.ok=true;const w=ev.rotationRate;if(pe.le(n,t,w?Math.hypot(w.alpha||0,w.beta||0,w.gamma||0):0)){K.tPasso=t}K.passos=pe.passos;K.andando=pe.andando;K.velPasso=pe.vel;if(ev.rotationRate?.alpha!=null&&!temAlfa)K.rot=1}
+/* passos contados pelo sensor de movimento: pe.passos, K.andando e K.velPasso (metros por segundo) */
+const pe=new Passos();setInterval(()=>{if(K.andando&&performance.now()-K.tPasso>1400){pe.andando=K.andando=false;pe.vel=K.velPasso=0}},300);
 export async function liga(){for(const E of[window.DeviceOrientationEvent,window.DeviceMotionEvent])if(E?.requestPermission)try{await E.requestPermission()}catch{}addEventListener('deviceorientation',ori);addEventListener('devicemotion',mov)}
 /* giro medido pela câmera entra aqui */
 export function porImagem(ang){if(!ang)return;const n=performance.now();somaF+=Math.abs(ang[0]);if(!tG)tG=n;else if(n-tG>2500){/* giroscópio que não acompanha a imagem é trocado por ela, como no Quarto VR */if(K.giro){if(!K.falso&&somaF>.45&&somaG<somaF*.25){K.livre.yaw=yawDe(H[hi].q);K.falso=true}else if(K.falso&&somaG>.3&&somaG>somaF*.5){K.falso=false;K.yaw0=volta(K.livre.yaw-(yA||0))}}somaF=somaG=0;tG=n}
