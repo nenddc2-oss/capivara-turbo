@@ -1,0 +1,37 @@
+/* cabeça: giroscópio (ou a imagem da câmera), com histórico para a tela não balançar */
+import * as T from 'three';
+import{PI,D2R,cabeca,volta,lim}from'./nucleo.js';
+export const K={giro:false,visto:0,fonte:'nada',yaw0:0,livre:{yaw:0,pitch:0},passos:0,tPasso:0,acc:0,anda:0};
+const e=new T.Euler(),q1=new T.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2),qz=new T.Quaternion(),Z=new T.Vector3(0,0,1),Y=new T.Vector3(0,1,0),bruto=new T.Quaternion(),qy=new T.Quaternion(),v=new T.Vector3();
+const H=[];for(let i=0;i<90;i++)H.push({t:-1,q:new T.Quaternion()});let hi=0;
+const poe=(t,q)=>{hi=(hi+1)%90;H[hi].t=t;H[hi].q.copy(q)};
+const angT=()=>((screen.orientation?.angle??window.orientation)||0)*D2R;
+let temAlfa=false,primeiro=true,soInc=null;
+function ori(ev){if(ev.beta==null)return;const t=performance.now();
+ if(ev.alpha==null){soInc=[ev.beta*D2R,ev.gamma*D2R];return}
+ temAlfa=true;e.set(ev.beta*D2R,ev.alpha*D2R,-ev.gamma*D2R,'YXZ');bruto.setFromEuler(e).multiply(q1).multiply(qz.setFromAxisAngle(Z,-angT()));
+ K.giro=true;K.visto=t;K.fonte='giro';if(primeiro){primeiro=false;centra()}poe(t,qy.setFromAxisAngle(Y,K.yaw0).multiply(bruto))}
+let nMov=0;
+/* sem giroscópio: inclinação pelo acelerômetro e giro pela câmera */
+const inc={p:0,r:0,ok:false};
+function mov(ev){const g=ev.accelerationIncludingGravity;if(!g||g.x==null)return;nMov++;const t=performance.now();
+ const a=angT(),c=Math.cos(a),s=Math.sin(a),sg=/iPhone|iPad/.test(navigator.userAgent)?-1:1,x=sg*(g.x*c-g.y*s),y=sg*(g.x*s+g.y*c),z=sg*g.z;const n=Math.hypot(x,y,z)||1;
+ const p=Math.asin(lim(-z/n,-1,1)),r=Math.atan2(x,y);inc.p+=(p-inc.p)*.12;inc.r+=volta(r-inc.r)*.12;inc.ok=true;passo(n,t);if(ev.rotationRate?.alpha!=null&&!temAlfa)K.rot=1}
+/* passo: o corpo sobe e desce no ritmo de quem anda */
+let med=9.8,liso=0,alto=false,ult=0;const ritmo=[];
+function passo(n,t){med+=(n-med)*.02;liso+=((n-med)-liso)*.25;K.acc=liso;if(!alto&&liso>.75){alto=true;const d=t-ult;if(d>240){if(d<1000)ritmo.push(d);else ritmo.length=0;ult=t;K.tPasso=t;K.passos++;if(ritmo.length>5)ritmo.shift()}}else if(alto&&liso<.15)alto=false;
+ K.ritmo=t-ult<900&&ritmo.length>=2?ritmo.reduce((a,b)=>a+b,0)/ritmo.length:0}
+export async function liga(){for(const E of[window.DeviceOrientationEvent,window.DeviceMotionEvent])if(E?.requestPermission)try{await E.requestPermission()}catch{}addEventListener('deviceorientation',ori);addEventListener('devicemotion',mov)}
+/* giro medido pela câmera entra aqui */
+export function porImagem(ang){if(K.giro||!ang)return;K.fonte='câmera';K.livre.yaw=volta(K.livre.yaw-ang[0]);if(!inc.ok)K.livre.pitch=lim(K.livre.pitch-ang[1],-1.3,1.3)}
+export function arrasta(dx,dy){K.livre.yaw=volta(K.livre.yaw+dx);K.livre.pitch=lim(K.livre.pitch+dy,-1.4,1.4);if(K.giro){K.yaw0=volta(K.yaw0+dx)}}
+export const olhaPara=(yaw,pitch=0)=>{K.livre.yaw=yaw;K.livre.pitch=pitch};
+/* a frente passa a ser para onde a pessoa olha agora */
+export function centra(alvo=0){v.set(0,0,-1).applyQuaternion(bruto);const y=Math.atan2(-v.x,-v.z);K.yaw0=volta(alvo-y);K.livre.yaw=alvo}
+const tmp=new T.Quaternion();
+/* onde a cabeça estava no instante t */
+export function poseEm(t,out=new T.Quaternion()){if(!K.giro||performance.now()-K.visto>1500){if(K.giro&&performance.now()-K.visto>4000)K.giro=false;e.set(inc.ok?inc.p:K.livre.pitch,K.livre.yaw,inc.ok?inc.r:0,'YXZ');return out.setFromEuler(e)}
+ let a=null,b=null;for(let k=0;k<90;k++){const h=H[(hi-k+90)%90];if(h.t<0)break;if(h.t<=t){a=h;break}b=h}
+ if(!a)return out.copy((b||H[hi]).q);if(!b)return out.copy(a.q);return out.copy(a.q).slerp(b.q,(t-a.t)/(b.t-a.t))}
+export const yawDe=q=>{v.set(0,0,-1).applyQuaternion(q);return Math.atan2(-v.x,-v.z)};
+export const pitchDe=q=>{v.set(0,0,-1).applyQuaternion(q);return Math.asin(lim(v.y,-1,1))};

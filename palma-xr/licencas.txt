@@ -1,0 +1,7 @@
+Palma XR: materiais de outras pessoas usados neste app
+
+- Ossos da mão: Écorché (https://github.com/Charleeh/ecorche), feito com BodyParts3D (Copyright 2008 Life Science Integrated Database Center) e Z-Anatomy. Licença CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Alterado: só os ossos da mão e do antebraço, compactados em dados/mao.json, que continua sob CC BY-SA 4.0.
+- Pele da mão: "generic-hand" de WebXR Input Profiles (https://github.com/immersive-web/webxr-input-profiles), Copyright (c) 2019 Amazon, licença MIT. Alterado: formato compactado e antebraço acrescentado.
+- Leitura da mão: MediaPipe Tasks Vision 0.10.14 e modelo Hand Landmarker, Google, licença Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+- 3D: three.js, Copyright 2010-2026 three.js authors, licença MIT (lib/three-LICENSE.txt).
+- Letra: Outfit, Copyright 2021 The Outfit Project Authors, licença SIL OFL 1.1 (https://openfontlicense.org).
