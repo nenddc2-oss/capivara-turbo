@@ -33,7 +33,7 @@ addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{const k=e.key;if(!V.rodando||/INPUT/.test(document.activeElement?.tagName))return;if(k==='ArrowLeft')Cab.arrasta(.12,0);if(k==='ArrowRight')Cab.arrasta(-.12,0);if(k==='ArrowUp')Cab.arrasta(0,.1);if(k==='ArrowDown')Cab.arrasta(0,-.1);if(sim.on){if(k==='f')sim.dobra=sim.dobra[2]>.5?[.15,.08,.1,.14,.2]:[.8,1,1,1,1];if(k==='g')sim.dobra=[sim.dobra[0]>.5?0:1,.85,1,1,1]}});
 addEventListener('wheel',e=>{if(sim.on)sim.rot+=e.deltaY*.002});
 /* palma virada para o rosto + pinça: chama a tela */
-let pm=0;ganchos.antes.push((dt,t)=>{for(const m of M){if(!m.vis||V.semChamar)continue;if(m.palmaMim>.72&&m.dobra[2]<.4&&m.dobra[3]<.45){m.tp=(m.tp||0)+dt}else m.tp=Math.max(0,(m.tp||0)-dt*3);m.tq=m.tp>.45&&m.pinca&&!m.ocupada&&!m.punho?(m.tq||0)+dt:0;if(m.tq>.3&&t-pm>1500){pm=t;if(V.chama)V.chama();else{if(TV.pag!=='inicio'&&!TV.jogo)Te.vai('inicio');Te.trazTela()}}}});
+let pm=0;ganchos.antes.push((dt,t)=>{for(const m of M){if(!m.vis||V.semChamar)continue;if(m.palmaMim>.72&&m.dobra[2]<.4&&m.dobra[3]<.45){m.tp=(m.tp||0)+dt}else m.tp=Math.max(0,(m.tp||0)-dt*3);m.tq=m.tp>.45&&m.pinca&&!m.ocupada&&!m.punho?(m.tq||0)+dt:0;if(m.tq>.3&&t-pm>1500){pm=t;if(V.chama)V.chama();else{Te.trazTela();Te.avisa('Trouxe a tela para cá')}}}});
 
 /* ---- entrar ---- */
 async function oculos(l){V.estereo=l;document.body.classList.toggle('vr',l);if(l){try{await document.documentElement.requestFullscreen?.({navigationUI:'hide'})}catch{}try{await screen.orientation.lock('landscape')}catch{}}else{try{screen.orientation.unlock?.()}catch{}$('oD').style.display='none'}mede();traco();dispatchEvent(new Event('oculos'));setTimeout(mede,400)}
@@ -52,6 +52,6 @@ async function entra(modo,pag){som.liga();$('ini').classList.add('indo');recado(
  Ce.poe(modo==='dedo'&&cfg.cenario==='quarto'?'sala':cfg.cenario,false);acorda();V.rodando=true;if(pag)Te.vai(pag);V.t0=performance.now();document.body.classList.add('on');Cab.centra();setTimeout(()=>{Cab.centra();Te.avisa(modo==='dedo'?'Mova o dedo: a mão vai junto. Encoste para apertar':'Mostre a sua mão para a câmera',4200)},500);som.bom()}
 $('mao').onclick=()=>entra('mao');$('vr').onclick=()=>entra('vr');$('dedo').onclick=()=>entra('dedo');$('test')&&($('test').onclick=()=>entra('mao','teste'));
 requestAnimationFrame(pinta);
-for(const m of['apps','lados','anel','youtube','janela','jogos'])import(`./${m}.js`).catch(e=>console.error(m,e));
+for(const m of['lados','anel','youtube','jogos'])import(`./${m}.js`).catch(e=>console.error(m,e));
 window.__p={V,TV,M,sim,cfg,Ma,Cab,Cam,Te,Ce,Pe,Pg,entra,cabeca,ganchos,R,cena,T,vai:Te.vai};
 document.body.dataset.pronto='1';import('./medidor.js');

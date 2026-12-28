@@ -3,7 +3,7 @@ import{TV,ui,novoLado,vai,avisa,rr,txt,icone,COR,info,sujo}from'./tela.js';
 import{cfg,salva,som,V,lim,vibra,tela}from'./nucleo.js';import{M}from'./maos.js';import{C,lanterna}from'./camera.js';import{est,poe}from'./cenarios.js';import{retratos}from'./pele.js';import{Empurra,maoEmL}from'./jogos/anda.js';import{Vector3}from'three';const V0=new Vector3();
 const $=i=>document.getElementById(i);
 /* ---- menu ---- */
-const L=[['inicio','apps','Apps'],['jogos','jogo','Jogos'],['youtube','video','YouTube'],['maos','mao','Mãos'],['teste','mira','Testar as mãos'],['cenarios','monte','Cenário'],['ajustes','ajuste','Ajustes']];
+const L=[['inicio','casa','Início'],['jogos','jogo','Jogos'],['youtube','video','YouTube'],['maos','mao','Mãos'],['teste','mira','Testar as mãos'],['cenarios','monte','Cenário'],['ajustes','ajuste','Ajustes']];
 novoLado('menu',-1,480,800,.6,g=>{rr(g,40,40,84,84,24,COR.des);icone(g,'mao',82,82,25,COR.tinta,6);txt(g,'Palma XR',146,72,38,COR.txt,700);txt(g,'use as suas mãos',146,108,21,COR.fraco,400);
  const h=82,y0=162;L.forEach(([p,ic,s],i)=>{const y=y0+i*h,pg=TV.pag,at=pg===p||TV.paginas[pg]?.pai===p&&!L.some(q=>q[0]===pg),e=ui.area('l:'+p,28,y,424,h-8,()=>vai(p));if(at||e.sobre)rr(g,28,y,424,h-8,24,at?COR.des:'#3b404d',e.sobre?'#fff':'',4);icone(g,ic,76,y+37,20,at?COR.tinta:COR.txt,4.6);txt(g,s,122,y+38,29,at?COR.tinta:COR.txt,at?700:500)});
 },(dt,t,L)=>{if(L.pg!==TV.pag){L.pg=TV.pag;L.suja=true}});
@@ -25,7 +25,6 @@ export const longe=()=>{const m=M.find(m=>m.vis);return!m?'':m.z<.24?'muito pert
 /* ---- foto e vídeo do que aparece ---- */
 const nome=e=>{const n=new Date(),d=x=>String(x).padStart(2,'0');return`palma-xr-${n.getFullYear()}${d(n.getMonth()+1)}${d(n.getDate())}-${d(n.getHours())}${d(n.getMinutes())}${d(n.getSeconds())}.${e}`};
 const baixa=(b,e)=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=nome(e);document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)};
-TV.paginas.foto_=()=>foto();
 function foto(){avisa('Olhe para o que quer guardar: foto em 3 segundos',2600);let n=3;const c=()=>{if(n--){som.nota(700,{d:.08,v:.1});return setTimeout(c,900)}V.foto=k=>{som.chiado({d:.12,f:3200,v:.2});const o=document.createElement('canvas');o.width=k.width;o.height=k.height;const g=o.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,o.width,o.height);g.drawImage(k,0,0);o.toBlob(b=>{if(b){baixa(b,'jpg');avisa('Foto salva nos Downloads')}else avisa('A foto não saiu')},'image/jpeg',.92)}};c()}
 let gr=null;const tempo=()=>{const s=(performance.now()-gr.t0)/1000|0;return(s/60|0)+':'+String(s%60).padStart(2,'0')};
 function grava(){if(gr){gr.r.stop();return}const MR=globalThis.MediaRecorder;if(!MR||!tela.captureStream)return avisa('Este navegador não grava vídeo');try{const s=tela.captureStream(30);if(som.ac&&som.bus){const d=som.ac.createMediaStreamDestination();som.bus.connect(d);for(const t of d.stream.getAudioTracks())s.addTrack(t);s.fim=()=>som.bus.disconnect(d)}
