@@ -120,7 +120,7 @@ export const usaMira={on:false,t:0,id:'',p:0};
 const anel=new T.Mesh(new T.RingGeometry(.018,.024,40,1,PI/2,TAU),new T.MeshBasicMaterial({color:0xd6ff3f,transparent:true,depthTest:false,side:T.DoubleSide}));anel.renderOrder=51;anel.visible=false;TV.g.add(anel);
 
 export function passo(t,dt){const a=TV.alvo;const v=TV.pego?22:14;TV.yaw+=volta(a.yaw-TV.yaw)*(1-Math.exp(-v*dt));TV.pitch=ap(TV.pitch,a.pitch,v,dt);TV.dist=ap(TV.dist,a.dist,v*.7,dt);TV.esc=ap(TV.esc,a.esc,v,dt);
- const c=Math.cos(TV.pitch);TV.g.position.set(-Math.sin(TV.yaw)*c,Math.sin(TV.pitch),-Math.cos(TV.yaw)*c).multiplyScalar(TV.dist).add(TV.ancora||cabeca.position);TV.g.rotation.set(TV.pitch,TV.yaw,0,'YXZ');TV.lp=ap(TV.lp??1,TV.paginas[TV.pag]?.limpo?1.17:1,12,dt);TV.g.scale.setScalar(TV.esc*TV.lp);TV.g.visible=TV.visivel;TV.g.updateMatrixWorld(true);
+ const c=Math.cos(TV.pitch);TV.g.position.set(-Math.sin(TV.yaw)*c,Math.sin(TV.pitch),-Math.cos(TV.yaw)*c).multiplyScalar(TV.dist).add(TV.ancora||cabeca.position);TV.g.rotation.set(TV.pitch,TV.yaw,0,'YXZ');TV.lp=ap(TV.lp??1,TV.paginas[TV.pag]?.limpo?V.estereo?.93:1.17:1,12,dt);TV.g.scale.setScalar(TV.esc*TV.lp);TV.g.visible=TV.visivel;TV.g.updateMatrixWorld(true);
  let bE='',dH='';const antes=pon.map(p=>p.area?.id+(p.baixo?1:0)).join();
  // mãos
  for(const p of pon){if(p.tipo!=='mao')continue;const m=p.m,on=m.vis&&!m.oculta&&!m.ocupada&&TV.visivel&&!TV.surda;if(p.on&&!on)p.sumiu=performance.now();p.on=on;if(!on){if(!TV.pego||TV.pego.p!==p)p.baixo=false;p.pt=0;continue}
