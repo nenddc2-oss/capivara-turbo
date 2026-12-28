@@ -5,3 +5,9 @@ Palma XR: materiais de outras pessoas usados neste app
 - Leitura da mão: MediaPipe Tasks Vision 0.10.14 e modelo Hand Landmarker, Google, licença Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 - 3D: three.js, Copyright 2010-2026 three.js authors, licença MIT (lib/three-LICENSE.txt).
 - Letra: Outfit, Copyright 2021 The Outfit Project Authors, licença SIL OFL 1.1 (https://openfontlicense.org).
+
+MASSA BRUTA (jogo de física)
+- Armas: "Toon Shooter Game Kit" e "Ultimate Guns", de Quaternius (https://quaternius.com), CC0. Repintadas, com peças por cima.
+- Eletrodomésticos e móveis: AI2-THOR (https://github.com/allenai/ai2thor), Allen Institute for AI, licença Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Malha e texturas compactadas; pernas, braços e olhos feitos por cima.
+- Física: cannon-es, licença MIT (lib/cannon-LICENSE.txt).
+- Sons gravados, todos CC0: batida, Kenney (https://kenney.nl); explosão, soundmary (freesound.org/s/117616); vidro, gevaroy (freesound.org/s/173607).

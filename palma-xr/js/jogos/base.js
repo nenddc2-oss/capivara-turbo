@@ -11,23 +11,25 @@ export{T,V,M,sim,cabeca,lim,mix,PI,TAU,rnd,som,vibra,guarda,quadro,volta,TV,rr,t
 export const CH=Ce.CH,v3=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const $=i=>document.getElementById(i);
 export const J={on:null,est:'',g:null,t:0,hud:[],msg:'',msgT:0,rec:null,res:null,lento:1,foto:{},carrega:0};
+/* no menu e na pausa a tela aparece na frente de tudo */
+const porCima=v=>{TV.semSeta=!v&&!!J.on;TV.g.traverse(o=>{if(!o.isMesh||!o.material)return;o.userData.ro??=o.renderOrder;o.userData.dt??=o.material.depthTest;o.renderOrder=o.userData.ro+(v?70:0);o.material.depthTest=v?false:o.userData.dt})};
 const ORI=v3();let velho=null;
 export async function abre(d){if(J.on)sai(true);J.on=d;J.est='abre';J.t=0;J.hud=[];J.res=null;J.modo=null;J.lento=1;J.rec=guarda.le('rec-'+d.id,{});
  velho={...TV.alvo,mexeu:TV.mexeu};TV.mexeu=true;TV.jogo=d;V.chama=pausa;V.fov=d.fov||0;
  const g=J.g=new T.Group();palco.add(g);if(!d.passa){Ce.esconde(true);if(d.luz)Ce.ilumina(...d.luz)}
  vai('jogo');dock();try{if(!history.state?.jogo)history.pushState({jogo:1},'')}catch{}
  try{await d.monta?.(g);if(J.on!==d)return;const L=d.passos||[];const F=retratos(L.map((p,i)=>({id:i,...p.mao})),190);J.foto=F}catch(e){console.error(e);J.erro=String(e);if(J.on===d){J.est='erro';sujo()}return}
- J.est='menu';sujo();$('sair')?.classList.add('on')}
+ J.est='menu';porCima(true);sujo();$('sair')?.classList.add('on')}
 const dock=()=>botoes([{id:'sj',ic:'sair',s:'Sair',cor:'#ff8f8f',fn:()=>sai()},...(J.est==='pausa'?[{id:'cj',ic:'toca',s:'Continuar',fn:volta_}]:[]),{id:'rj',ic:'volta',s:'Início',fn:()=>{para();J.est='menu';dock();sujo()}}]);
-export function comeca(modo){J.modo=modo;J.t=0;J.res=null;J.hud=[];J.lento=1;J.est='joga';const y=J.on.fixo?0:yawDe(cabeca.quaternion);if(!J.on.fixo){J.g.rotation.y=y}const p=J.on.tv||{yaw:0,pitch:.5,dist:3,esc:1};Object.assign(TV.alvo,{yaw:volta(y+p.yaw),pitch:p.pitch,dist:p.dist,esc:p.esc||1});TV.ancora=ORI;TV.surda=!p.toca;TV.ver=p.some?false:true;TV.visivel=TV.ver;som.bom();J.on.comeca?.(modo);dock();sujo()}
-function para(){J.on?.para?.();TV.surda=false;TV.visivel=true;TV.ancora=null;Object.assign(TV.alvo,{dist:velho.dist,esc:1});trazTela();J.lento=1}
-export function pausa(){if(J.est!=='joga')return;J.est='pausa';TV.surda=false;TV.visivel=true;TV.ancora=cabeca.position.clone();J.tvJ={...TV.alvo};Object.assign(TV.alvo,{dist:velho.dist,esc:1});trazTela();dock();sujo()}
-function volta_(){if(J.est!=='pausa')return;J.est='joga';Object.assign(TV.alvo,J.tvJ);TV.ancora=ORI;TV.surda=!J.on.tv?.toca;TV.visivel=TV.ver;dock();sujo()}
+export function comeca(modo){porCima(false);J.modo=modo;J.t=0;J.res=null;J.hud=[];J.lento=1;J.est='joga';const y=J.on.fixo?0:yawDe(cabeca.quaternion);if(!J.on.fixo){J.g.rotation.y=y}const p=(typeof J.on.tv==='function'?J.on.tv(modo):J.on.tv)||{yaw:0,pitch:.5,dist:3,esc:1};Object.assign(TV.alvo,{yaw:volta(y+p.yaw),pitch:p.pitch,dist:p.dist,esc:p.esc||1});TV.ancora=ORI;TV.surda=!p.toca;J.toca=!!p.toca;TV.ver=p.some?false:true;TV.visivel=TV.ver;som.bom();J.on.comeca?.(modo);dock();sujo()}
+function para(){porCima(true);J.on?.para?.();TV.surda=false;TV.visivel=true;TV.ancora=null;Object.assign(TV.alvo,{dist:velho.dist,esc:1});trazTela();J.lento=1}
+export function pausa(){if(J.est!=='joga')return;J.est='pausa';porCima(true);TV.surda=false;TV.visivel=true;TV.ancora=cabeca.position.clone();J.tvJ={...TV.alvo};Object.assign(TV.alvo,{dist:velho.dist,esc:1});trazTela();dock();sujo()}
+function volta_(){if(J.est!=='pausa')return;J.est='joga';porCima(false);Object.assign(TV.alvo,J.tvJ);TV.ancora=ORI;TV.surda=!J.toca;TV.visivel=TV.ver;dock();sujo()}
 /* fim da partida: guarda o recorde e mostra o resultado */
 export function fim(pontos,linhas=[],{titulo='Fim de jogo',unidade='pontos',menor=false}={}){if(J.est!=='joga')return;const k=J.modo||'x',a=J.rec[k],novo=a==null||(menor?pontos<a:pontos>a);if(novo&&pontos>0){J.rec[k]=pontos;guarda.poe('rec-'+J.on.id,J.rec)}J.res={pontos,linhas,titulo,unidade,novo:novo&&pontos>0,rec:J.rec[k]??pontos};para();J.est='fim';novo&&pontos>0?som.bom():som.nota(330,{d:.4,f2:260,t:'triangle'});dock();sujo()}
 export function sai(q){const d=J.on;if(!d)return;const era=J.est;J.on=null;J.est='';try{d.para?.();d.fecha?.()}catch(e){console.error(e)}
  J.g?.traverse(o=>{if(o.geometry&&!o.geometry.userData.fica)o.geometry.dispose();const m=o.material;for(const x of Array.isArray(m)?m:m?[m]:[])if(!x.userData.fica&&x!==MPx){x.map?.dispose?.();x.dispose()}});J.g?.removeFromParent();J.g=null;for(const f of FX)f.limpa();
- R.shadowMap.enabled=false;cabeca.position.set(0,0,0);V.fov=0;V.chama=null;TV.jogo=null;TV.surda=false;TV.visivel=true;TV.ancora=null;sim.jogo=null;if(velho)Object.assign(TV.alvo,velho),TV.mexeu=velho.mexeu;trazTela();Ce.esconde(false);botoes(null);$('sair')?.classList.remove('on');if(!q){vai('jogos');if(era!=='voltou')try{if(history.state?.jogo)history.back()}catch{}}}
+ R.shadowMap.enabled=false;cabeca.position.set(0,0,0);porCima(false);TV.semSeta=false;V.fov=0;V.chama=null;TV.jogo=null;TV.surda=false;TV.visivel=true;TV.ancora=null;sim.jogo=null;if(velho)Object.assign(TV.alvo,velho),TV.mexeu=velho.mexeu;trazTela();Ce.esconde(false);botoes(null);$('sair')?.classList.remove('on');if(!q){vai('jogos');if(era!=='voltou')try{if(history.state?.jogo)history.back()}catch{}}}
 let MPx=null;import('../pecas.js').then(m=>MPx=m.MP);
 addEventListener('popstate',()=>{if(J.on){J.est='voltou';sai()}});
 $('sair')?.addEventListener('click',()=>{if(J.est==='joga')pausa();else sai()});
@@ -64,10 +66,10 @@ let mS=null;export function manchaSombra(r=.3,a=.5){mS??=(()=>{const q=quadro(64
 /* sombra de verdade, só nos jogos grandes */
 export function sombra(luz,{tam=1024,r=7,longe=40}={}){R.shadowMap.enabled=true;R.shadowMap.type=T.PCFShadowMap;luz.castShadow=true;luz.shadow.mapSize.setScalar(tam);Object.assign(luz.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.5,far:longe});luz.shadow.bias=-.0006;luz.shadow.normalBias=.03;luz.shadow.camera.updateProjectionMatrix()}
 
-/* ---- gatilho: o polegar abaixado, medido pelo jeito de cada mão ---- */
-export class Gatilho{constructor(){this.zera()}zera(){this.lo=null;this.hi=0;this.on=false;this.arma=false}
- /* devolve true no instante em que abaixa */
- passo(m,dt){const v=m.dedao;if(this.lo==null){this.lo=this.hi=v}this.lo=Math.min(v,this.lo+dt*.035);this.hi=Math.max(v,this.hi-dt*.035);const f=this.hi-this.lo;if(f<.16){this.on=this.on&&v>this.lo+.05;return false}const n=(v-this.lo)/f;const era=this.on;if(this.on&&n<.42)this.on=false;else if(!this.on&&n>.66)this.on=true;return this.on&&!era}}
+/* ---- gatilho: polegar levanta, polegar abaixa, atira. A mesma conta da arminha do jogo de zumbis ---- */
+export class Gatilho{constructor(){this.zera()}zera(){this.max=.5;this.min=.5;this.arma=false;this.on=false;this.t=0}
+ passo(m,dt){const v=m.th;this.t+=dt;this.max=Math.max(this.max*(1-dt*.12),v,.42);this.min=Math.min(this.min+dt*.04,v);const sobe=Math.max(this.max*.74,this.min+(this.max-this.min)*.62),desce=Math.min(this.max*.56,this.min+(this.max-this.min)*.4);
+  if(!this.arma&&v>sobe&&v>.4){this.arma=true;this.on=false}else if(this.arma&&v<desce&&this.t>.15){this.arma=false;this.on=true;this.t=0;return true}return false}}
 /* sons gravados */
 const SG={};export async function gravados(...L){await Promise.all(L.map(async k=>{if(SG[k]||!som.ac)return;try{const b=await(await fetch(new URL('../../dados/sons/'+k+'.mp3',import.meta.url))).arrayBuffer();SG[k]=await som.ac.decodeAudioData(b)}catch{}}))}
 export function grav(k,{v=1,r=1,pan=0}={}){const a=som.ac;if(!a||!SG[k]||v<.01)return;const s=a.createBufferSource(),g=a.createGain();s.buffer=SG[k];s.playbackRate.value=r;g.gain.value=v;s.connect(g);let o=g;if(pan&&a.createStereoPanner){const p=a.createStereoPanner();p.pan.value=lim(pan,-1,1);g.connect(p);o=p}o.connect(som.bus);s.start()}

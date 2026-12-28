@@ -9,12 +9,13 @@ import{K}from'./cabeca.js';
 export const FOTO={};
 export function fotografa(){Object.assign(FOTO,retratos(ORDEM.map(e=>({id:e,estilo:e})),200));sujo()}
 const P=TV.paginas;
-const capas={};export const capa=(id,f)=>{if(!capas[id]){const c=document.createElement('canvas');c.width=560;c.height=360;f(c.getContext('2d'),560,360);capas[id]=c}return capas[id]};
+const capas={};/* fotos tiradas do próprio jogo */
+export const capa=id=>{let c=capas[id];if(!c){c=capas[id]=document.createElement('canvas');c.width=560;c.height=360;const g=c.getContext('2d');g.fillStyle='#2a2e3a';g.fillRect(0,0,560,360);const i=new Image();i.onload=()=>{g.drawImage(i,0,0,560,360);sujo()};i.src=new URL('../dados/capas/'+id+'.webp',import.meta.url).href}return c};
 export const APPS=[];/* jogos entram aqui: {id,nome,sub,mao,cor,capa(g,w,h),abre()} */
 const cartao=(id,x,y,w,h,fn,ativo)=>{const e=ui.area(id,x,y,w,h,fn);rr(ui.g,x,y,w,h,30,e.sobre?'#3b404d':COR.cart,ativo?COR.des:e.sobre?'#fff':'',ativo?6:4);return e};
 P.inicio={desenha(g){const h=new Date().getHours(),oi=h<5?'Boa noite':h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';txt(g,oi+', senhor',60,76,50,COR.txt,700);txt(g,'Aponte e junte os dedos, ou pare a mão em cima 1 segundo',60,126,26,COR.fraco,400);
   // cartão grande: jogos
-  const a=APPS[(performance.now()/9000|0)%Math.max(1,APPS.length)];const e=cartao('j',60,176,740,350,()=>vai('jogos'));g.save();g.beginPath();g.roundRect(66,182,728,338,26);g.clip();if(a){g.drawImage(capa(a.id,a.capa),66,150,728,468);const q=g.createLinearGradient(0,300,0,520);q.addColorStop(0,'rgba(10,11,15,0)');q.addColorStop(1,'rgba(10,11,15,.92)');g.fillStyle=q;g.fillRect(66,182,728,338);txt(g,a.nome,96,458,42,'#fff',700);txt(g,a.sub,96,498,24,'#d8dbe2',400,'left',560)}g.restore();ui.bot('jj','Jogos',620,446,150,56,()=>vai('jogos'),{cor:COR.des,t:27});
+  const a=APPS[(performance.now()/9000|0)%Math.max(1,APPS.length)];const e=cartao('j',60,176,740,350,()=>vai('jogos'));g.save();g.beginPath();g.roundRect(66,182,728,338,26);g.clip();if(a){g.drawImage(capa(a.id),66,150,728,468);const q=g.createLinearGradient(0,300,0,520);q.addColorStop(0,'rgba(10,11,15,0)');q.addColorStop(1,'rgba(10,11,15,.92)');g.fillStyle=q;g.fillRect(66,182,728,338);txt(g,a.nome,96,458,42,'#fff',700);txt(g,a.sub,96,498,24,'#d8dbe2',400,'left',560)}g.restore();ui.bot('jj','Jogos',620,446,150,56,()=>vai('jogos'),{cor:COR.des,t:27});
   const y=cartao('y',830,176,390,168,()=>vai('youtube'));rr(g,860,222,104,76,22,'#ff0033');g.fillStyle='#fff';g.beginPath();g.moveTo(898,240);g.lineTo(934,260);g.lineTo(898,280);g.fill();txt(g,'YouTube',990,246,36,COR.txt,700);txt(g,'assistir na tela',990,284,23,COR.fraco,400);
   cartao('m',830,358,390,168,()=>vai('maos'));if(FOTO[cfg.mao])g.drawImage(FOTO[cfg.mao],838,362,160,160);txt(g,'Mãos',1000,426,36,COR.txt,700);txt(g,EST[cfg.mao].nome,1000,464,23,COR.fraco,400);
   cartao('c',60,556,575,180,()=>vai('cenarios'));miniCen(g,cfg.cenario,72,568,232,156,20);txt(g,'Cenário',336,626,36,COR.txt,700);txt(g,CEN[cfg.cenario].nome,336,666,24,COR.fraco,400);
