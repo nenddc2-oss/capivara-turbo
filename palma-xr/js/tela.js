@@ -100,7 +100,7 @@ function desenhaBarra(e){if(e===brE)return;brE=e;const g=Br.g;g.clearRect(0,0,25
 let stE='';
 export const info={bat:null,fonte:''};navigator.getBattery?.().then(b=>{const f=()=>{info.bat=Math.round(b.level*100)};f();b.addEventListener('levelchange',f)}).catch(()=>{});
 /* letra pequena em cima da tela: qual jeito de prender está ligado */
-const Se=quadro(640,48),seM=plano(Se,.5,.0375,.002,3);seM.position.y=TV.h/2+.105;seM.visible=false;let seE='';
+const Se=quadro(640,48),seM=plano(Se,.84,.063,.02,3);seM.position.y=stat.position.y+.072;seM.visible=false;let seE='';
 function desenhaSelo(){const s=TV.selo||'';seM.visible=!!s;if(s===seE)return;seE=s;const g=Se.g;g.clearRect(0,0,640,48);if(s){g.font=fonte(500,24);const w=Math.min(636,g.measureText(s).width+44);rr(g,320-w/2,4,w,40,20,'rgba(20,22,28,.72)');txt(g,s,320,25,24,'#d5dae4',500,'center',600)}Se.t.needsUpdate=true}
 function desenhaStat(){desenhaSelo();const n=new Date(),h=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),k=h+info.bat+(M[0].vis+M[1].vis);if(k===stE)return;stE=k;const g=St.g;g.clearRect(0,0,420,72);rr(g,30,8,360,56,28,'rgba(38,41,51,.88)','rgba(255,255,255,.18)',2);txt(g,h,60,37,29,COR.txt,700);const m=M[0].vis+M[1].vis;icone(g,'mao',198,37,14,m?COR.des:'#7a808d',3.4);txt(g,m||'0',222,38,24,m?COR.des:'#9aa0ad',600);if(info.bat!=null){rr(g,282,25,40,23,6,'','#cfd3db',2.5);rr(g,286,29,32*info.bat/100,15,3,info.bat<20?COR.per:'#cfd3db');txt(g,info.bat,334,38,23,COR.txt,600)}St.t.needsUpdate=true}
 
