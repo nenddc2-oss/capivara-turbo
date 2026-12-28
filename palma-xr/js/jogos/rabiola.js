@@ -82,7 +82,7 @@ const JOGO={id:'rabiola',nome:'Rabiola',sub:'A pipa vai para onde a sua mão for
  comeca(m){novo(m);sim.jogo=true;sim.baixo=.62;recado(m==='passeio'?'Mexa a mão: a pipa vai junto':'Cuidado com os urubus!',2600);somVento(true)},
  para(){somVento(false);ondeDedo=null;sim.baixo=0},fecha(){somVento(false);cena.fog=null;luz.sol.position.copy(this.sol.p)},
  /* dedo na tela também leva a pipa */
- toque(k,e){if(k==='u'){ondeDedo=null;return true}const o=V.olhos.find(o=>e.clientX>=o.x&&e.clientX<=o.x+o.w)||V.olhos[0],ty=Math.tan(o.cam.fov*PI/360);ondeDedo=(ondeDedo||v3()).set(((e.clientX-o.x)/o.w*2-1)*ty*o.cam.aspect,(1-(e.clientY-o.y)/o.h*2)*ty,-1).normalize().applyQuaternion(cabeca.quaternion);return k!=='d'},
+ toque(k,e){if(k==='u'){ondeDedo=null;return true}ondeDedo=V.raio(e.clientX,e.clientY,ondeDedo||v3());return k!=='d'},
  espera(dt,t){voa(dt,t);nuvens(dt)},
  passo(dt,t){const c=V.olhos[0].cam;S.larg=lim(Math.atan(Math.tan(c.fov*PI/360)*c.aspect)*.95,.3,.72);S.dif=lim(J.t/(modo==='passeio'?150:80),0,1);voa(dt,t);nuvens(dt);
   if(vento){const v=Math.hypot(K_.vy,K_.vp);vento.g.gain.value+=(.05+v*.09-vento.g.gain.value)*.08;vento.f.frequency.value=380+v*260}

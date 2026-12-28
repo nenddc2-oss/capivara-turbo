@@ -5,7 +5,7 @@ export const lim=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,ap=(a,b,v,dt)=>a+
 export const guarda={le(k,d){try{const v=localStorage.getItem('palma-'+k);return v==null?d:JSON.parse(v)}catch{return d}},poe(k,v){try{localStorage.setItem('palma-'+k,JSON.stringify(v))}catch{}}};
 export const cfg=Object.assign({mao:'esqueleto',aces:{},cenario:'quarto',fovCam:66,vol:.7,escala:1,ipd:.063,mao2:false,lente:0,mira:false,nome:''},guarda.le('cfg',{}));
 /* lentes já ajustadas no Quarto VR valem aqui também */
-{let q={};try{q=JSON.parse(localStorage.getItem('vr-cfg')||'{}')||{}}catch{}const n=(v,d)=>typeof v==='number'&&isFinite(v)?v:d;/* as duas imagens coladas, sem risco nem moldura; quem quiser diminui nos Ajustes */if(cfg.lenteOk!==2){cfg.escala=1;cfg.lado=0;cfg.alt=0;cfg.lenteOk=2}}
+{let q={};try{q=JSON.parse(localStorage.getItem('vr-cfg')||'{}')||{}}catch{}const n=(v,d)=>typeof v==='number'&&isFinite(v)?v:d;/* medidas do visor: iguais às do Cardboard, sem traço no meio */if(cfg.lenteOk!==3){Object.assign(cfg,{escala:1,lado:0,alt:0,curva:.28,traco:false,lenteOk:3})}}
 export const salva=()=>guarda.poe('cfg',cfg);
 
 export const tela=document.getElementById('gl');
@@ -19,11 +19,15 @@ export const cabeca=new T.Object3D();cena.add(cabeca);    // posição e giro da
 export function mede(){
  V.W=innerWidth;V.H=innerHeight;V.dpr=Math.min(V.estereo?1.6:1.75,devicePixelRatio||1)*V.qualidade;
  R.setPixelRatio(V.dpr);R.setSize(V.W,V.H,false);
- const s=V.estereo?cfg.escala:1;
- if(V.estereo){const w=V.W/2;V.olhos=[0,1].map(i=>({i,x:i*w+w*(1-s)/2+(i?1:-1)*cfg.lado,y:V.H*(1-s)/2+cfg.alt,w:w*s+(i&&s===1?1:0),h:V.H*s,cam:i?camD:camE,dx:(i?1:-1)*cfg.ipd/2}))}
+ if(V.estereo){/* desenha cada olho num quadrado e depois o visor entorta; o lugar final de cada imagem fica em V.visor */const l=Math.min(V.W/2,V.H),r=Math.min(.412*V.H,V.W*.2465)*cfg.escala,d=Math.max(V.W*.1955,Math.min(r,V.W*.2465)+V.W*.0025)+cfg.lado/2,cy=lim(V.H*.538,r,Math.max(r,V.H-r))+cfg.alt;V.olhos=[0,1].map(i=>({i,x:i*l,y:0,w:l,h:l,cam:i?camD:camE,dx:(i?1:-1)*cfg.ipd/2}));V.visor=[0,1].map(i=>({cx:V.W/2+(i?1:-1)*d,cy,r}))}
  else V.olhos=[{i:0,x:0,y:0,w:V.W,h:V.H,cam:camE,dx:0}];
 }
 addEventListener('resize',mede);
+/* ponto da imagem do olho (-1 a 1) para a tela do celular, e o caminho de volta; é a conta da curva da lente */
+V.paraTela=(o,x,y)=>{if(!V.estereo)return[o.x+(x+1)/2*o.w,o.y+(1-y)/2*o.h];const v=V.visor[o.i],k=cfg.curva,s=Math.hypot(x,y);let r=s;for(let i=0;i<8;i++)r-=(r*(1+k*r*r)-s*(1+k))/(1+3*k*r*r);const f=s?r/s:0;return[v.cx+x*f*v.r,v.cy-y*f*v.r]};
+V.doOlho=(px,py)=>{if(!V.estereo){const o=V.olhos[0];return{o,x:(px-o.x)/o.w*2-1,y:1-(py-o.y)/o.h*2}}const o=V.olhos[px<V.W/2?0:1],v=V.visor[o.i],k=cfg.curva,x=(px-v.cx)/v.r,y=(v.cy-py)/v.r,f=(1+k*(x*x+y*y))/(1+k);return{o,x:x*f,y:y*f}};
+/* direção no mundo de um toque na tela */
+V.raio=(px,py,out=new T.Vector3())=>{const{o,x,y}=V.doOlho(px,py),ty=Math.tan(o.cam.fov*D2R/2);return out.set(x*ty*o.cam.aspect,y*ty,-1).normalize().applyQuaternion(cabeca.quaternion)};
 export const luz={ceu:new T.HemisphereLight(0xffffff,0x8a8478,1.5),sol:new T.DirectionalLight(0xffffff,2)};
 luz.sol.position.set(1.5,3,2);cena.add(luz.ceu,luz.sol);
 
