@@ -11,7 +11,7 @@ let fluxo=null;
 export async function liga(){
  C.erro='';if(!navigator.mediaDevices?.getUserMedia){C.erro='sem';return false}
  for(const t of video.srcObject?.getTracks()||[])t.stop();
- const q={width:{ideal:960},height:{ideal:720},frameRate:{ideal:30}};
+ const q={width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}};
  const lente=C.lentes[cfg.lente];let s=null;
  const tent=lente&&cfg.lente?[{deviceId:{exact:lente.deviceId},...q}]:[];tent.push({facingMode:{ideal:'environment'},...q},true);
  for(const v of tent)try{s=await navigator.mediaDevices.getUserMedia({video:v,audio:false});break}catch(e){C.erro=e.name}
