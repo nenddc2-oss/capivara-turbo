@@ -12,7 +12,7 @@ export const CH=Ce.CH,v3=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const $=i=>document.getElementById(i);
 export const J={on:null,est:'',g:null,t:0,hud:[],msg:'',msgT:0,rec:null,res:null,lento:1,foto:{},carrega:0};
 /* no menu e na pausa a tela aparece na frente de tudo */
-const porCima=v=>{TV.semSeta=!v&&!!J.on;TV.g.traverse(o=>{if(!o.isMesh||!o.material)return;o.userData.ro??=o.renderOrder;o.userData.dt??=o.material.depthTest;o.renderOrder=o.userData.ro+(v?70:0);o.material.depthTest=v?false:o.userData.dt})};
+export const porCima=v=>{TV.semSeta=!v&&!!J.on;TV.g.traverse(o=>{if(!o.isMesh||!o.material)return;o.userData.ro??=o.renderOrder;o.userData.dt??=o.material.depthTest;o.renderOrder=o.userData.ro+(v?70:0);o.material.depthTest=v?false:o.userData.dt})};
 const ORI=v3();let velho=null;
 export async function abre(d){if(J.on)sai(true);J.on=d;J.est='abre';J.t=0;J.hud=[];J.res=null;J.modo=null;J.lento=1;J.rec=guarda.le('rec-'+d.id,{});
  velho={...TV.alvo,mexeu:TV.mexeu};TV.mexeu=true;TV.jogo=d;V.chama=pausa;V.fov=d.fov||0;
