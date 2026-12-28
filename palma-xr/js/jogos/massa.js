@@ -234,7 +234,7 @@ function ondaNova(){S.onda++;const n=S.onda,L=[];const q=(k,c)=>{for(let i=0;i<c
 const esc_=l=>l[Math.random()*l.length|0];
 
 const JOGO={id:'massa',anda:true,nome:'Massa Bruta',sub:'Os eletrodomésticos se revoltaram. Agarre, jogue, bata e atire!',mao:'Feche a mão para agarrar',luz:[1.0,2.5,0xfff0d8,0x7a6a58],
- passos:[{txt:'Mão aberta: aponte para uma coisa',mao:{dobra:[.1,.02,0,.03,.06]}},{txt:'Feche a mão: a coisa voa até você',mao:{dobra:[1,1,1,1,1]}},{txt:'Abra num tranco: arremessa',mao:{dobra:[.2,.2,.2,.25,.3],incl:-.7}},{txt:'Com arma: levante e abaixe o polegar',mao:{dobra:[0,1,1,1,1],vira:.9}},{txt:'Ande no lugar: você anda no jogo. Ou aponte para o chão e abaixe o polegar 3 vezes',mao:{dobra:[0,0,1,1,1],vira:.5}}],
+ passos:[{txt:'Mão aberta: aponte para uma coisa',mao:{dobra:[.1,.02,0,.03,.06]}},{txt:'Feche a mão: a coisa voa até você',mao:{dobra:[1,1,1,1,1]}},{txt:'Abra num tranco: arremessa',mao:{dobra:[.2,.2,.2,.25,.3],incl:-.7}},{txt:'Com arma: levante e abaixe o polegar',mao:{dobra:[0,1,1,1,1],vira:.9}},{txt:'Mão em L: aponte para o lugar e empurre a mão para a frente para andar',mao:{dobra:[0,0,1,1,1],vira:.5}}],
  modos:[{id:'invasao',nome:'Invasão',sub:'proteja as 5 baterias'},{id:'alvos',nome:'Alvos',sub:'60 segundos de pontaria'},{id:'livre',nome:'Bagunça livre',sub:'crie o que quiser'}],
  tv:m=>m==="livre"?{yaw:1.62,pitch:-.02,dist:2.3,esc:.85,toca:true}:{yaw:0,pitch:.185,dist:10.6,esc:1.75},
  async monta(g,naIlha=false){IL=null;G=g;OB=[];RB=[];BA=[];AL_=[];MI=[];RI=[];CLA=[];ON=[];HS=[];fila=[];S={dep:[]};await Promise.all([carregaMoveis(),carregaArmas(),Ar.lista(),gravados('bate','vidro','fogo'),naIlha&&Ar.grupo('nat')]);

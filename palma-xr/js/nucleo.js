@@ -7,6 +7,7 @@ export const cfg=Object.assign({mao:'esqueleto',aces:{},cenario:'quarto',fovCam:
 /* lentes já ajustadas no Quarto VR valem aqui também */
 {let q={};try{q=JSON.parse(localStorage.getItem('vr-cfg')||'{}')||{}}catch{}const n=(v,d)=>typeof v==='number'&&isFinite(v)?v:d;/* medidas do visor: iguais às do Cardboard, sem traço no meio */if(cfg.lenteOk!==3){Object.assign(cfg,{escala:1,lado:0,alt:0,curva:.28,traco:false,lenteOk:3})}}
 /* a sala nova vira o lugar de começo, uma vez só; quem escolher outro cenário fica com o que escolheu */if(!cfg.salaOk){cfg.salaOk=1;cfg.cenario='sala'}
+/* andar é com a mão em L; os passos de verdade ficam desligados até a pessoa ligar */if(!cfg.andaOk){cfg.andaOk=1;cfg.passos=false}
 export const salva=()=>guarda.poe('cfg',cfg);
 
 export const tela=document.getElementById('gl');
