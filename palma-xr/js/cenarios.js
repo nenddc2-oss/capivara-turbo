@@ -4,7 +4,7 @@ import{cena,luz,V,cfg,salva,PI,TAU,quadro,lim,mix,rnd}from'./nucleo.js';
 import{C,fundo}from'./camera.js';import{sala,passo as passoSala}from'./sala.js';
 export const CH=-1.5;const pai=new T.Group();cena.add(pai);
 const U={t:{value:0}};
-const ceu=(frag)=>{const m=new T.Mesh(new T.SphereGeometry(90,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:U,vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform float t;varying vec3 d;
+export const ceu=(frag)=>{const m=new T.Mesh(new T.SphereGeometry(90,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:U,vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform float t;varying vec3 d;
 float h(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.5);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.1;a*=.5;}return s;}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}float es(vec3 v,float k,float q){vec3 a=abs(v);vec2 p=a.x>a.y&&a.x>a.z?v.yz/a.x:a.y>a.z?v.xz/a.y+9.:v.xy/a.z+19.;p*=k;vec2 i=floor(p);float r=h(i);if(r<q)return 0.;vec2 c=vec2(h(i+3.1),h(i+7.7))*.6+.2;return smoothstep(.09,.0,length(fract(p)-c))*(r-q)/(1.-q);}
 void main(){vec3 v=normalize(d);vec3 c;${frag}gl_FragColor=vec4(lin(clamp(c,0.,1.)),1.);

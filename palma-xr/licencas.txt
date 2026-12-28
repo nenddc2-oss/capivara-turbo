@@ -28,6 +28,7 @@ ILHA BRUTA (a vila na praia)
 CASA DA TURMA (a casa com moradores)
 - Pessoas e movimentos: Microsoft Rocketbox (https://github.com/microsoft/Microsoft-Rocketbox), Copyright (c) Microsoft Corporation, licença MIT (texto abaixo). Vieram do jogo Maré Alta, do mesmo dono deste app. Alterado: malha e texturas compactadas, malha leve para longe.
 - Móveis: AI2-THOR, licença Apache 2.0, como no Massa Bruta. Plantas: Quaternius e Kenney, CC0.
+- Cidadezinha do Mundo das formas: "Littlest Tokyo", de Glen Fox (https://www.artstation.com/glenatron), licença CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Alterado: malha simplificada, texturas compactadas, movimentos gravados quadro a quadro.
 - Casa, quintal, piscina, objetos, música, conversa e história: feitos para este app. A voz e a escuta são as do próprio celular.
 
 Licença MIT do Microsoft Rocketbox:
