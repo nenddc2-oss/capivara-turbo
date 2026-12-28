@@ -3,8 +3,8 @@ import * as T from 'three';
 import{R,V,palco,cabeca,lim,mix,PI,TAU,rnd,som,vibra,guarda,quadro,volta}from'../nucleo.js';
 import{TV,vai,botoes,rr,txt,par,icone,COR,LG,AL,sujo,encaixa,trazTela}from'../tela.js';
 import{M,sim}from'../maos.js';
-import*as Ce from'../cenarios.js';
-import{yawDe}from'../cabeca.js';
+import*as Ce from'../cenarios.js';import*as Cam from'../camera.js';import{cena}from'../nucleo.js';
+import{centra}from'../cabeca.js';
 import{retratos}from'../pele.js';
 import{ganchos}from'../principal.js';
 export{T,V,M,sim,cabeca,lim,mix,PI,TAU,rnd,som,vibra,guarda,quadro,volta,TV,rr,txt,par,icone,COR,LG,AL,sujo,R};
@@ -21,7 +21,7 @@ export async function abre(d){if(J.on)sai(true);J.on=d;J.est='abre';J.t=0;J.hud=
  try{await d.monta?.(g);if(J.on!==d)return;const L=d.passos||[];const F=retratos(L.map((p,i)=>({id:i,...p.mao})),190);J.foto=F}catch(e){console.error(e);J.erro=String(e);if(J.on===d){J.est='erro';sujo()}return}
  J.est='menu';porCima(true);sujo();$('sair')?.classList.add('on')}
 const dock=()=>botoes([{id:'sj',ic:'sair',s:'Sair',cor:'#ff8f8f',fn:()=>sai()},...(J.est==='pausa'?[{id:'cj',ic:'toca',s:'Continuar',fn:volta_}]:[]),{id:'rj',ic:'volta',s:'Início',fn:()=>{para();J.est='menu';dock();sujo()}}]);
-export function comeca(modo){porCima(false);J.modo=modo;J.t=0;J.res=null;J.hud=[];J.lento=1;J.est='joga';const y=J.on.fixo?0:yawDe(cabeca.quaternion);if(!J.on.fixo){J.g.rotation.y=y}const p=(typeof J.on.tv==='function'?J.on.tv(modo):J.on.tv)||{yaw:0,pitch:.5,dist:3,esc:1};Object.assign(TV.alvo,{yaw:volta(y+p.yaw),pitch:p.pitch,dist:p.dist,esc:p.esc||1});TV.ancora=ORI;TV.surda=!p.toca;J.toca=!!p.toca;TV.ver=p.some?false:true;TV.visivel=TV.ver;som.bom();J.on.comeca?.(modo);dock();sujo()}
+export function comeca(modo){porCima(false);J.modo=modo;J.t=0;J.res=null;J.hud=[];J.lento=1;J.est='joga';/* a frente do jogo é para onde a pessoa olha agora; o mundo do jogo nunca gira */centra(0);cabeca.quaternion.setFromAxisAngle(v3(0,1,0),0);const y=0;const p=(typeof J.on.tv==='function'?J.on.tv(modo):J.on.tv)||{yaw:0,pitch:.5,dist:3,esc:1};Object.assign(TV.alvo,{yaw:volta(y+p.yaw),pitch:p.pitch,dist:p.dist,esc:p.esc||1});TV.ancora=ORI;TV.surda=!p.toca;J.toca=!!p.toca;TV.ver=p.some?false:true;TV.visivel=TV.ver;som.bom();J.on.comeca?.(modo);dock();sujo()}
 function para(){porCima(true);J.on?.para?.();TV.surda=false;TV.visivel=true;TV.ancora=null;Object.assign(TV.alvo,{dist:velho.dist,esc:1});trazTela();J.lento=1}
 export function pausa(){if(J.est!=='joga')return;J.est='pausa';porCima(true);TV.surda=false;TV.visivel=true;TV.ancora=cabeca.position.clone();J.tvJ={...TV.alvo};Object.assign(TV.alvo,{dist:velho.dist,esc:1});trazTela();dock();sujo()}
 function volta_(){if(J.est!=='pausa')return;J.est='joga';porCima(false);Object.assign(TV.alvo,J.tvJ);TV.ancora=ORI;TV.surda=!J.toca;TV.visivel=TV.ver;dock();sujo()}
@@ -29,7 +29,7 @@ function volta_(){if(J.est!=='pausa')return;J.est='joga';porCima(false);Object.a
 export function fim(pontos,linhas=[],{titulo='Fim de jogo',unidade='pontos',menor=false}={}){if(J.est!=='joga')return;const k=J.modo||'x',a=J.rec[k],novo=a==null||(menor?pontos<a:pontos>a);if(novo&&pontos>0){J.rec[k]=pontos;guarda.poe('rec-'+J.on.id,J.rec)}J.res={pontos,linhas,titulo,unidade,novo:novo&&pontos>0,rec:J.rec[k]??pontos};para();J.est='fim';novo&&pontos>0?som.bom():som.nota(330,{d:.4,f2:260,t:'triangle'});dock();sujo()}
 export function sai(q){const d=J.on;if(!d)return;const era=J.est;J.on=null;J.est='';try{d.para?.();d.fecha?.()}catch(e){console.error(e)}
  J.g?.traverse(o=>{if(o.geometry&&!o.geometry.userData.fica)o.geometry.dispose();const m=o.material;for(const x of Array.isArray(m)?m:m?[m]:[])if(!x.userData.fica&&x!==MPx){x.map?.dispose?.();x.dispose()}});J.g?.removeFromParent();J.g=null;for(const f of FX)f.limpa();
- R.shadowMap.enabled=false;cabeca.position.set(0,0,0);porCima(false);TV.semSeta=false;V.fov=0;V.chama=null;TV.jogo=null;TV.surda=false;TV.visivel=true;TV.ancora=null;sim.jogo=null;if(velho)Object.assign(TV.alvo,velho),TV.mexeu=velho.mexeu;trazTela();Ce.esconde(false);botoes(null);$('sair')?.classList.remove('on');if(!q){vai('jogos');if(era!=='voltou')try{if(history.state?.jogo)history.back()}catch{}}}
+ R.shadowMap.enabled=false;cabeca.position.set(0,0,0);porCima(false);TV.semSeta=false;V.fov=0;V.chama=null;TV.jogo=null;TV.surda=false;TV.visivel=true;TV.ancora=null;sim.jogo=null;sim.agarra=false;if(velho)Object.assign(TV.alvo,velho),TV.mexeu=velho.mexeu;trazTela();Ce.esconde(false);botoes(null);$('sair')?.classList.remove('on');if(!q){vai('jogos');if(era!=='voltou')try{if(history.state?.jogo)history.back()}catch{}}}
 let MPx=null;import('../pecas.js').then(m=>MPx=m.MP);
 addEventListener('popstate',()=>{if(J.on){J.est='voltou';sai()}});
 $('sair')?.addEventListener('click',()=>{if(J.est==='joga')pausa();else sai()});
@@ -48,6 +48,11 @@ const fmt=n=>typeof n==='number'?(Math.round(n*10)/10).toLocaleString('pt-BR'):n
 export function placar(g,y0=0){const L=J.hud,w=1160/Math.max(1,L.length);L.forEach(([n,v,c],i)=>{const x=60+w*(i+.5);txt(g,n,x,150+y0,40,COR.fraco,600,'center',w-20);txt(g,fmt(v),x,280+y0,L.length>3?120:160,c||COR.txt,800,'center',w-20)});if(J.msg){rr(g,60,480+y0,1160,180,40,COR.des);txt(g,J.msg,LG/2,572+y0,64,COR.tinta,800,'center',1100)}}
 let hV='';export const mostraHud=(...L)=>{const k=JSON.stringify(L);if(k!==hV){hV=k;J.hud=L;sujo()}};
 
+/* ---- espelho: quando a câmera não acha a mão, mostra o que ela está vendo ---- */
+let es=null,esT=0,esU=0;function espelho(dt,t){const falta=J.on&&J.est==='joga'&&Cam.C.ligada&&!sim.on&&!M[0].vis&&!M[1].vis&&!J.semMao;esT=falta?esT+dt:0;const v=esT>2.2;if(!v){if(es)es.g.visible=false;return}
+ if(!es){const tx=new T.Texture(Cam.video);tx.colorSpace=T.SRGBColorSpace;tx.minFilter=T.LinearFilter;tx.generateMipmaps=false;const q=quadro(512,72,false);rr(q.g,0,0,512,72,36,'#d6ff3f');txt(q.g,'Ponha a mão aqui dentro',256,37,34,'#14161c',700,'center');q.t.needsUpdate=true;const mt=o=>new T.MeshBasicMaterial({depthTest:false,depthWrite:false,toneMapped:false,transparent:true,...o});const g=new T.Group(),a=new T.Mesh(new T.PlaneGeometry(1,1),mt({map:tx})),b=new T.Mesh(new T.PlaneGeometry(1.03,1.03),mt({color:0xd6ff3f})),c=new T.Mesh(new T.PlaneGeometry(.3,.3*72/512),mt({map:q.t}));b.renderOrder=80;a.renderOrder=81;c.renderOrder=82;g.add(b,a,c);cena.add(g);es={g,a,b,c,tx}}
+ const w=.34,h=w*Cam.C.vh/Cam.C.vw,k=h>.4?.4/h:1;es.a.scale.set((Cam.C.espelho?-1:1)*w*k,h*k,1);es.a.material.side=T.DoubleSide;es.b.scale.set(w*k,h*k,1);es.c.position.y=h*k/2+.035;es.g.visible=true;es.g.position.set(0,-.24,-1).applyQuaternion(cabeca.quaternion).add(cabeca.position);es.g.quaternion.copy(cabeca.quaternion);if(t-esU>110&&Cam.video.videoWidth){esU=t;es.tx.needsUpdate=true}}
+ganchos.antes.push(espelho);
 /* ---- efeitos ---- */
 const FX=[],o3=new T.Object3D(),co=new T.Color();
 class Faisca{constructor(n=220){this.n=n;this.L=Array.from({length:n},()=>({v:0}));this.i=0;this.m=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({toneMapped:false}),n);this.m.geometry.userData.fica=true;this.m.material.userData.fica=true;this.m.frustumCulled=false;this.m.instanceMatrix.setUsage(T.DynamicDrawUsage);for(let i=0;i<n;i++)this.m.setColorAt(i,co.set('#fff'));this.limpa();FX.push(this)}

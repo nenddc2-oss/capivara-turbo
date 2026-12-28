@@ -33,7 +33,7 @@ addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{const k=e.key;if(!V.rodando||/INPUT/.test(document.activeElement?.tagName))return;if(k==='ArrowLeft')Cab.arrasta(.12,0);if(k==='ArrowRight')Cab.arrasta(-.12,0);if(k==='ArrowUp')Cab.arrasta(0,.1);if(k==='ArrowDown')Cab.arrasta(0,-.1);if(sim.on){if(k==='f')sim.dobra=sim.dobra[2]>.5?[.15,.08,.1,.14,.2]:[.8,1,1,1,1];if(k==='g')sim.dobra=[sim.dobra[0]>.5?0:1,.85,1,1,1]}});
 addEventListener('wheel',e=>{if(sim.on)sim.rot+=e.deltaY*.002});
 /* palma virada para o rosto + pinça: chama a tela */
-let pm=0;ganchos.antes.push((dt,t)=>{for(const m of M){if(!m.vis||V.semChamar)continue;if(m.palmaMim>.72&&m.dobra[2]<.4&&m.dobra[3]<.45){m.tp=(m.tp||0)+dt}else m.tp=Math.max(0,(m.tp||0)-dt*3);if(m.tp>.5&&m.pinca&&t-pm>1500){pm=t;if(V.chama)V.chama();else{Te.trazTela();Te.avisa('Trouxe a tela para cá')}}}});
+let pm=0;ganchos.antes.push((dt,t)=>{for(const m of M){if(!m.vis||V.semChamar)continue;if(m.palmaMim>.72&&m.dobra[2]<.4&&m.dobra[3]<.45){m.tp=(m.tp||0)+dt}else m.tp=Math.max(0,(m.tp||0)-dt*3);m.tq=m.tp>.45&&m.pinca&&!m.ocupada&&!m.punho?(m.tq||0)+dt:0;if(m.tq>.3&&t-pm>1500){pm=t;if(V.chama)V.chama();else{Te.trazTela();Te.avisa('Trouxe a tela para cá')}}}});
 
 /* ---- entrar ---- */
 async function oculos(l){V.estereo=l;document.body.classList.toggle('vr',l);if(l){try{await document.documentElement.requestFullscreen?.({navigationUI:'hide'})}catch{}try{await screen.orientation.lock('landscape')}catch{}}mede();setTimeout(mede,400)}
