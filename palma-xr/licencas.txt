@@ -20,3 +20,7 @@ ARSENAL (parede de armas do Massa Bruta)
 - Uzis, bazucas, lança-chamas, granadas, facas, blasters, machados, picaretas, pás e martelos: Kenney (https://kenney.nl), CC0. Cores refeitas.
 - Fuzil M4, fuzil de precisão, escopeta A12, submetralhadora e sniper S90: pacotes CC0 de 3DModelsCC0 (https://3dmodelscc0.itch.io) e Poly Haven (https://polyhaven.com), CC0.
 - Pistola .40: "Service Pistol", Poly Haven, CC0.
+
+ILHA BRUTA (a vila na praia)
+- Plantas das casas e do galpão: adaptadas do jogo Última Ilha, do mesmo dono deste app. Texturas, mar, céu e terreno feitos em código para este app.
+- Palmeiras: "Ultimate Nature Pack", de Quaternius (https://quaternius.com), CC0. Moitas, flores, pedras, cerca, canoa, barraca, fogueira e palmeiras do fundo: "Nature Kit", de Kenney (https://kenney.nl), CC0. Repintados.
