@@ -11,8 +11,9 @@ const I16=(b,e)=>{const a=new Int16Array(bytes(b).buffer),f=new Float32Array(a.l
 export async function carrega(){D=await(await fetch(new URL('../dados/mao.json',import.meta.url))).json();
  for(const l of['right','left']){const g=D[l],P=[...I16(g.p,g.esc)],N=[...I8(g.nr)],B=[...bytes(g.b)],W=[...bytes(g.w)].map(x=>x/255),I=[...new Uint16Array(bytes(g.i).buffer)];const L=Array(P.length/3).fill(0);
   // antebraço: tubo que nasce dentro do pulso
+  for(let i=0;i<P.length/3;i++){const y=P[i*3+1],t=Math.min(1,Math.max(0,(y-.05)/.028));if(t>0&&B[i*4]===0){const k=.5*t*t*(3-2*t);let m=0;for(let q=1;q<4;q++)if(W[i*4+q]<W[i*4+m])m=q;W[i*4+m]=0;let so=0;for(let q=0;q<4;q++)so+=W[i*4+q];for(let q=0;q<4;q++)W[i*4+q]*=(1-k)/(so||1);B[i*4+m]=25;W[i*4+m]=k}}
   const w=new T.Vector3(...g.j[0]),e=l==='right'?1:-1,nx=20,ny=7;const b0=P.length/3;// no repouso: dedos -y, costas = e*x, lado = z
-  for(let j=0;j<=ny;j++){const t=j/ny,y=-.012+t*.25,rl=mix(.0275,.043,t**.8)*(j===0?.86:1),rn=mix(.019,.036,t**.8)*(j===0?.8:1);for(let k=0;k<nx;k++){const a=k/nx*TAU,c=Math.cos(a),s=Math.sin(a);P.push(w.x-e*.004+s*rn,w.y+y,w.z+.004+c*rl);N.push(s,0,c);B.push(25,0,0,0);W.push(1,0,0,0);L.push(t)}}
+  for(let j=0;j<=ny;j++){const t=j/ny,y=j?.004+t*.25:.004,rl=j?mix(.0258,.037,t**.9):.018,rn=mix(.0188,.032,t**.9)*(j?1:.7);for(let k=0;k<nx;k++){const a=k/nx*TAU,c=Math.cos(a),s=Math.sin(a);P.push(w.x+s*rn,w.y+(j?.022+(t-1/ny)*.26:.008),w.z+.0015+c*rl);N.push(s,0,c);const f=[1,.5,.86,1][Math.min(3,j)]*(j?1:0);B.push(25,0,0,0);W.push(f,1-f,0,0);L.push(t)}}
   for(let j=0;j<ny;j++)for(let k=0;k<nx;k++){const a=b0+j*nx+k,b=b0+j*nx+(k+1)%nx;I.push(a,b,a+nx,b,b+nx,a+nx)}
   const q=new T.BufferGeometry();q.setAttribute('position',new T.Float32BufferAttribute(P,3));q.setAttribute('normal',new T.Float32BufferAttribute(N,3));q.setAttribute('ob',new T.Float32BufferAttribute(B,4));q.setAttribute('op',new T.Float32BufferAttribute(W,4));q.setAttribute('lon',new T.Float32BufferAttribute(L,1));q.setIndex(I);GEO[l]=q}
  const g=D.osso,q=new T.BufferGeometry(),b=bytes(g.b),p=I16(g.p,g.esc),n=b.length,L=new Float32Array(n);const ant=new T.Vector3(...g.ant);for(let i=0;i<n;i++)if(b[i]===20)L[i]=Math.max(0,p[i*3]*ant.x+p[i*3+1]*ant.y+p[i*3+2]*ant.z)/.25;
@@ -67,21 +68,21 @@ class Desenho{constructor(){this.bP=Array.from({length:NB},()=>new T.Matrix4());
 export const DES=[];
 
 /* ---- materiais ---- */
-export const UH={tempo:{value:0},cam:{value:texCam},kc:{value:new T.Vector2(1,1)},esp:{value:1},res:{value:new T.Vector2(1,1)},org:{value:new T.Vector2()},temCam:{value:0}};
+export const UH={tempo:{value:0},cam:{value:texCam},kc:{value:new T.Vector2(1,1)},esp:{value:1},res:{value:new T.Vector2(1,1)},org:{value:new T.Vector2()},temCam:{value:0},arm:{value:new T.Vector2(.45,.98)}};
 const VP=(n,extra='')=>`uniform mat4 B[${n}];uniform float infla;uniform vec2 res;attribute float lon;varying vec3 vN;varying vec3 vP;varying float vL;varying vec3 vO;${extra}`;
 const pele=(frag,{infla=0,uni={},...o}={},des)=>new T.ShaderMaterial({uniforms:{B:{value:des.bP},infla:{value:infla},...UH,...uni},vertexShader:VP(NB,'attribute vec4 ob;attribute vec4 op;')+`void main(){mat4 m=B[int(ob.x)]*op.x+B[int(ob.y)]*op.y+B[int(ob.z)]*op.z+B[int(ob.w)]*op.w;vec4 p=m*vec4(position,1.);vN=normalize(mat3(m)*normal);vL=lon;vO=position;vec4 q=viewMatrix*p;vN=normalize(mat3(viewMatrix)*vN);vP=q.xyz;gl_Position=projectionMatrix*q;if(infla!=0.){vec2 d=(projectionMatrix*vec4(vN,0.)).xy;gl_Position.xy+=normalize(d+1e-6)*infla/res*2.*gl_Position.w;}}`,
- fragmentShader:'uniform float tempo;uniform sampler2D cam;uniform vec2 kc,res,org;uniform float esp,temCam;varying vec3 vN,vP,vO;varying float vL;\nvec3 lin(vec3 c){return pow(c,vec3(2.2));}\nvec3 real(){vec2 n=(gl_FragCoord.xy-org)/res*2.-1.;return texture2D(cam,vec2(n.x*esp,n.y)*kc*.5+.5).rgb;}\n'+frag+'\n',transparent:true,...o});
+ fragmentShader:'uniform vec2 arm;uniform float tempo;uniform sampler2D cam;uniform vec2 kc,res,org;uniform float esp,temCam;varying vec3 vN,vP,vO;varying float vL;\nvec3 lin(vec3 c){return pow(c,vec3(2.2));}\nvec3 real(){vec2 n=(gl_FragCoord.xy-org)/res*2.-1.;return texture2D(cam,vec2(n.x*esp,n.y)*kc*.5+.5).rgb;}\n'+frag+'\n',transparent:true,...o});
 const osso=(frag,{infla=0,uni={},...o}={},des)=>new T.ShaderMaterial({uniforms:{B:{value:des.bO},infla:{value:infla},...UH,...uni},vertexShader:VP(NO,'attribute float ob;')+'void main(){mat4 m=B[int(ob)];vec4 p=m*vec4(position,1.);vN=normalize(mat3(m)*normal);vL=lon;vO=position;vec4 q=viewMatrix*p;vN=normalize(mat3(viewMatrix)*vN);vP=q.xyz;gl_Position=projectionMatrix*q;if(infla!=0.){vec2 d=(projectionMatrix*vec4(vN,0.)).xy;gl_Position.xy+=normalize(d+1e-6)*infla/res*2.*gl_Position.w;}}',
- fragmentShader:'uniform float tempo;varying vec3 vN,vP,vO;varying float vL;\nvec3 lin(vec3 c){return pow(c,vec3(2.2));}\n'+frag+'\n',...o});
+ fragmentShader:'uniform vec2 arm;uniform float tempo;varying vec3 vN,vP,vO;varying float vL;\nvec3 lin(vec3 c){return pow(c,vec3(2.2));}\n'+frag+'\n',...o});
 const FIMC='\n#include <colorspace_fragment>\n';
 /* o braço some aos poucos */
-const SOME='float br=1.-smoothstep(.45,.98,vL);';
+const SOME='float br=1.-smoothstep(arm.x,arm.y,vL);';
 const prof=(d,g,add)=>add(cenaPele,g,pele('void main(){'+SOME+'if(br<.02)discard;gl_FragColor=vec4(0.);}',{colorWrite:false,side:T.DoubleSide,transparent:false,stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp},d),0);
 const cor=(d,g,add,frag,o={})=>add(cenaPele,g,pele('void main(){vec3 N=normalize(vN),W=normalize(-vP);if(dot(N,W)<0.)N=-N;float nv=clamp(dot(N,W),0.,1.);'+SOME+frag+FIMC+'}',{depthFunc:T.LessEqualDepth,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,...o},d),1);
 /* linha em volta: a mão um pouco maior, só onde ela não está */
 const linha=(d,g,add,px,c,a,ord=2)=>add(cenaPele,g,pele(`uniform vec3 co;uniform float al;void main(){${SOME}gl_FragColor=vec4(co,al*br);${FIMC}}`,{infla:px,uni:{co:{value:new T.Color(c)},al:{value:a}},depthTest:false,depthWrite:false,side:T.DoubleSide,stencilWrite:true,stencilRef:0,stencilFunc:T.EqualStencilFunc,stencilZPass:T.IncrementStencilOp},d),ord);
-const linhas=(d,g,add,c='#ffffff',b='#cfe2ff',e=1)=>{linha(d,g,add,2.6*e,c,.98,2);linha(d,g,add,4.4*e,b,.42,3);linha(d,g,add,7*e,b,.18,4);linha(d,g,add,10.5*e,b,.08,5)};
-const ossos=(d,add,l,frag,borda='#26262b',px=1.7)=>{const inv=l==='L';add(cenaOsso,GEO.osso,osso(`uniform vec3 co;void main(){if(vL>.86)discard;gl_FragColor=vec4(co,1.);${FIMC}}`,{infla:px,uni:{co:{value:new T.Color(borda)}},side:inv?T.FrontSide:T.BackSide},d),0);add(cenaOsso,GEO.osso,osso('void main(){if(vL>.86)discard;vec3 N=normalize(vN),W=normalize(-vP);float nv=clamp(dot(N,W),0.,1.);float lu=dot(N,normalize(vec3(-.35,.75,.55)));'+frag+FIMC+'}',{side:inv?T.BackSide:T.FrontSide},d),1)};
+const linhas=(d,g,add,c='#ffffff',b='#cfe2ff',e=1)=>{linha(d,g,add,2.1*e,c,.98,2);linha(d,g,add,4.4*e,b,.42,3);linha(d,g,add,7*e,b,.18,4);linha(d,g,add,10.5*e,b,.08,5)};
+const ossos=(d,add,l,frag,borda='#26262b',px=1.7)=>{const inv=l==='L';add(cenaOsso,GEO.osso,osso(`uniform vec3 co;void main(){if(vL>arm.y*.86)discard;gl_FragColor=vec4(co,1.);${FIMC}}`,{infla:px,uni:{co:{value:new T.Color(borda)}},side:inv?T.FrontSide:T.BackSide},d),0);add(cenaOsso,GEO.osso,osso('void main(){if(vL>arm.y*.86)discard;vec3 N=normalize(vN),W=normalize(-vP);float nv=clamp(dot(N,W),0.,1.);float lu=dot(N,normalize(vec3(-.35,.75,.55)));'+frag+FIMC+'}',{side:inv?T.BackSide:T.FrontSide},d),1)};
 const BRANCO='float s=smoothstep(-.55,.25,lu);vec3 c=mix(vec3(.70,.71,.75),vec3(1.),s);c*=mix(.72,1.,smoothstep(.0,.42,nv));gl_FragColor=vec4(lin(c),1.);';
 export const EST={
  esqueleto:{nome:'Esqueleto',faz(d,g,add,l){prof(d,g,add);cor(d,g,add,'float e=pow(1.-nv,2.6);vec3 c=mix(vec3(.60,.61,.64),vec3(.80,.82,.86),e);gl_FragColor=vec4(lin(c),(.50+.28*e)*br);');linha(d,g,add,1.3,'#55585f',.55);ossos(d,add,l,BRANCO)}},
@@ -117,7 +118,8 @@ function poeAces(d,m){const q=Object.keys(ACES).filter(k=>cfg.aces[k]).join();if
   g.matrixWorldNeedsUpdate=true}}
 
 /* ---- por quadro ---- */
-export function passo(t,olho,giro){UH.tempo.value=t/1000;UH.temCam.value=C.ligada?1:0;UH.esp.value=C.espelho?-1:1;hora();for(const m of M){const d=DES[m.i];if(!d)continue;if(!m.vis||m.oculta){d.mostra(false);continue}d.veste(m.lado);d.pose(m.p,m.lado,olho,giro,t-m.nasce>120);poeAces(d,m);d.mostra(true)}}
+let noQuarto=()=>false;export const quarto=f=>noQuarto=f;
+export function passo(t,olho,giro){UH.tempo.value=t/1000;UH.temCam.value=C.ligada?1:0;{const q=noQuarto();UH.arm.value.set(q?.06:.45,q?(cfg.mao==='esqueleto'||cfg.mao==='raiox'||cfg.mao==='robo'?.8:.42):.98)}UH.esp.value=C.espelho?-1:1;hora();for(const m of M){const d=DES[m.i];if(!d)continue;if(!m.vis||m.oculta){d.mostra(false);continue}d.veste(m.lado);d.pose(m.p,m.lado,olho,giro,t-m.nasce>120);poeAces(d,m);d.mostra(true)}}
 export function desenha(cam,o){const px=V.dpr;UH.res.value.set(o.w*px,o.h*px);UH.org.value.set(o.x*px,(V.H-o.y-o.h)*px);const k=recorte(cam);UH.kc.value.set(k[0],k[1]);if(!M[0].vis&&!M[1].vis)return;
  const e=Math.max(1,px*(o.h/420));for(const d of DES)for(const m of d.malhas){const u=m.material.uniforms.infla;if(m.userData.i0===undefined)m.userData.i0=u.value;u.value=m.userData.i0*e}
  R.clearDepth();R.clearStencil();R.render(cenaPele,cam);if(cenaOsso.children.some(x=>x.visible)){R.clearDepth();R.render(cenaOsso,cam)}}

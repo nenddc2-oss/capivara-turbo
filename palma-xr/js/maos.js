@@ -67,7 +67,7 @@ aoQuadro.push(t=>{fl++;if(fl%2||!K.giro){const f=medeFluxo(document.getElementBy
 export const aoFluxo=[];
 function chega(e){const m=e.data;if(m.t!=='r'){if(m.t==='falha')ocup=false;return}if(m.id!==id)return;ocup=false;const n=performance.now(),l=n-tEnv;E.ms=E.ms?mix(E.ms,l,.1):l;if(uFps)E.fps=mix(E.fps,1000/Math.max(1,n-uFps),.1);uFps=n;if(E.casado&&pend)mostra(pend);aplica(m.hs,pend.t);E.casado=E.casado?E.ms<75:E.ms<55}
 const qf=new T.Quaternion();
-function aplica(hs,t){poseEm(t,qf);const livre=[0,1];const L=hs.filter(h=>h.nota>.4).map(h=>({...h,lado:(h.lado==='Right')!==!C.espelho?'R':'L'}));
+export function aplica(hs,t){poseEm(t,qf);const livre=[0,1];const L=hs.filter(h=>h.nota>.4).map(h=>({...h,lado:(h.lado==='Right')!==!C.espelho?'R':'L'}));
  // junta cada mão achada com a mão mais perto do quadro anterior
  const dist=(m,h)=>m.vis?Math.hypot(m.im[9][0]-(C.espelho?1-h.a[54]:h.a[54]),m.im[9][1]-h.a[55]):.6;
  L.sort((a,b)=>Math.min(dist(M[0],a),dist(M[1],a))-Math.min(dist(M[0],b),dist(M[1],b)));
@@ -80,7 +80,7 @@ export function vigia(t){if(E.simula)return;for(const m of M)if(m.vis&&t-m.visto
 const TAM={mcp:[[-.026,.089],[-.004,.0925],[.0165,.086],[.034,.076]],l:[[.043,.026,.022],[.047,.030,.023],[.043,.028,.023],[.033,.020,.021]],ab:[.10,.0,-.09,-.2]};
 /* dobra 0..1 por dedo [polegar..mínimo]; palma olhando para -z (costas para quem vê), dedos para +y; mão direita */
 export function monta(o,{dobra=[0,0,0,0,0],abre=1,pinca=0,lado='R'}={}){const e=lado==='R'?1:-1;const P=(k,x,y,z)=>o[k].set(x*e,y,z);P(0,0,0,0);
- for(let i=0;i<4;i++){const b=5+i*4,[x,y]=TAM.mcp[i];P(b,x,y,0);let s=dobra[i+1];const pi=i===0?pinca:0;let an=mix(s*1.5,.72,pi),q=[s*1.75,s*1.15];if(pi)q=[mix(q[0],.95,pi),mix(q[1],.45,pi)];let a=an+.06;const sp=TAM.ab[i]*abre*(1-s*.8)*(1-pi);let px=x,py=y,pz=0;for(let j=0;j<3;j++){const l=TAM.l[i][j];px+=-Math.sin(sp)*Math.cos(a)*l;py+=Math.cos(sp)*Math.cos(a)*l;pz-=Math.sin(a)*l;P(b+j+1,px,py,pz);a+=q[j]??0}}
+ for(let i=0;i<4;i++){const b=5+i*4,[x,y]=TAM.mcp[i];P(b,x,y,0);let s=dobra[i+1];if(i&&pinca)s=Math.max(s,(.22+.07*i)*pinca);const pi=i===0?pinca:0;let an=mix(s*1.5,.72,pi),q=[s*1.75,s*1.15];if(pi)q=[mix(q[0],.95,pi),mix(q[1],.45,pi)];let a=an+.06;const sp=TAM.ab[i]*abre*(1-s*.8)*(1-pi);let px=x,py=y,pz=0;for(let j=0;j<3;j++){const l=TAM.l[i][j];px+=-Math.sin(sp)*Math.cos(a)*l;py+=Math.cos(sp)*Math.cos(a)*l;pz-=Math.sin(a)*l;P(b+j+1,px,py,pz);a+=q[j]??0}}
  const t=dobra[0];// polegar: aberto para o lado, dobrado sobre os dedos
  const A=[[-.024,.022,-.012],[-.050,.052,-.022],[-.070,.078,-.026],[-.083,.102,-.028]],B=[[-.022,.024,-.016],[-.036,.056,-.040],[-.022,.079,-.056],[-.002,.090,-.060]],G=[[-.024,.024,-.016],[-.044,.056,-.040],[-.042,.086,-.058],[0,0,0]];
  for(let j=0;j<4;j++){let q=A[j].map((v,k)=>mix(v,B[j][k],t));if(pinca){const g=j===3?[o[8].x*e-.004,o[8].y-.006,o[8].z-.002]:G[j];q=q.map((v,k)=>mix(v,g[k],pinca))}P(1+j,...q)}return o}

@@ -13,7 +13,7 @@ function pinta(t){requestAnimationFrame(pinta);if(!V.rodando)return;const dt=lim
  Ce.passo(t);Te.passo(t,dt);for(const f of ganchos.depois)f(dt,t);
  seta(t);Pe.passo(t,cabeca.position,cabeca.quaternion);
  R.setScissorTest(true);if(V.estereo&&V.olhos[0].w<V.W/2){R.setViewport(0,0,V.W,V.H);R.setScissor(0,0,V.W,V.H);R.setClearColor(0,1);R.clear();R.setClearColor(0,0)}
- for(const o of V.olhos){const c=o.cam,a=o.w/o.h;c.aspect=a;c.fov=V.fov?V.fov:pas?Cam.fovV(a):V.estereo?74:a>1?64:80;c.updateProjectionMatrix();c.quaternion.copy(cabeca.quaternion);const dx=new T.Vector3(o.dx,0,0).applyQuaternion(cabeca.quaternion);c.position.copy(cabeca.position).add(dx);c.updateMatrixWorld();const y=V.H-o.y-o.h;R.setViewport(o.x,y,o.w,o.h);R.setScissor(o.x,y,o.w,o.h);R.clear();if(pas){const k=Cam.recorte(c);Cam.fundo.material.uniforms.k.value.set(k[0],k[1]);Cam.fundo.material.uniforms.esp.value=Cam.C.espelho?-1:1}
+ for(const o of V.olhos){const c=o.cam,a=o.w/o.h;c.aspect=a;c.fov=V.fov?V.fov:pas?Cam.fovV(a):V.estereo?74:a>1?52:80;c.updateProjectionMatrix();c.quaternion.copy(cabeca.quaternion);const dx=new T.Vector3(o.dx,0,0).applyQuaternion(cabeca.quaternion);c.position.copy(cabeca.position).add(dx);c.updateMatrixWorld();const y=V.H-o.y-o.h;R.setViewport(o.x,y,o.w,o.h);R.setScissor(o.x,y,o.w,o.h);R.clear();if(pas){const k=Cam.recorte(c);Cam.fundo.material.uniforms.k.value.set(k[0],k[1]);Cam.fundo.material.uniforms.esp.value=Cam.C.espelho?-1:1}
   R.render(cena,c);if(pas){c.position.copy(cabeca.position);c.updateMatrixWorld()}Pe.desenha(c,o);for(const f of ganchos.olho)f(o,c)}}
 /* seta que mostra onde a tela ficou */
 const st=new T.Mesh(new T.ShapeGeometry((()=>{const s=new T.Shape();s.moveTo(.03,0);s.lineTo(-.012,.024);s.lineTo(-.002,0);s.lineTo(-.012,-.024);return s})()),new T.MeshBasicMaterial({color:0xd6ff3f,transparent:true,depthTest:false}));st.renderOrder=60;cena.add(st);const v=new T.Vector3(),qi=new T.Quaternion();
@@ -42,7 +42,7 @@ let trava=null;const acorda=async()=>{try{trava=await navigator.wakeLock?.reques
 let carregou=null;const barraP=p=>{$('bp').style.width=Math.round(p*100)+'%'};
 const recado=s=>{$('st').textContent=s};
 async function base(){await Pe.carrega();mede();Pg.fotografa()}
-const pronto=base().catch(e=>{recado('Não consegui abrir. Recarregue a página.');throw e});
+Pe.quarto(Ce.passa);const pronto=base().catch(e=>{recado('Não consegui abrir. Recarregue a página.');throw e});
 async function entra(modo){som.liga();$('ini').classList.add('indo');recado('Abrindo a câmera…');const mov=Cab.liga();
  if(modo!=='dedo'){const c=Cam.liga();await mov;const ok=await c;if(!ok){recado(Cam.C.erro==='NotAllowedError'?'A câmera não foi liberada. Toque no cadeado do endereço, libere a câmera e tente de novo.':'Não achei uma câmera livre neste aparelho.');$('ini').classList.remove('indo');$('dedo').classList.add('dest');return}
   recado('Aprendendo a ver a sua mão…');$('ini').classList.add('carga');carregou??=Ma.carrega(barraP);try{await carregou}catch(e){Ma.E.erro='falhou';carregou=null;recado('A leitura da mão não abriu. Dá para usar com o toque.');await new Promise(r=>setTimeout(r,1800))}}
