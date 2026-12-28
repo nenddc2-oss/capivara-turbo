@@ -11,7 +11,7 @@ function ori(ev){if(ev.beta==null)return;const t=performance.now();
  if(ev.alpha==null){soInc=[ev.beta*D2R,ev.gamma*D2R];return}
  temAlfa=true;e.set(ev.beta*D2R,ev.alpha*D2R,-ev.gamma*D2R,'YXZ');bruto.setFromEuler(e).multiply(q1).multiply(qz.setFromAxisAngle(Z,-angT()));
  K.giro=true;K.visto=t;K.fonte=K.falso?'giro e câmera':'giro';if(primeiro){primeiro=false;centra()}v.set(0,0,-1).applyQuaternion(bruto);const y=Math.atan2(-v.x,-v.z);if(yA!=null)somaG+=Math.abs(volta(y-yA));yA=y;poe(t,qy.setFromAxisAngle(Y,K.falso?K.livre.yaw-y:K.yaw0).multiply(bruto))}
-let yA=null,somaG=0,somaF=0,tG=0;
+let giroT=0,yA=null,somaG=0,somaF=0,tG=0;
 let nMov=0;
 /* sem giroscópio: inclinação pelo acelerômetro e giro pela câmera */
 const inc={p:0,r:0,ok:false};
@@ -22,7 +22,7 @@ function mov(ev){const g=ev.accelerationIncludingGravity;if(!g||g.x==null)return
 const pe=new Passos();setInterval(()=>{if(K.andando&&performance.now()-K.tPasso>1400){pe.andando=K.andando=false;pe.vel=K.velPasso=0}},300);
 export async function liga(){for(const E of[window.DeviceOrientationEvent,window.DeviceMotionEvent])if(E?.requestPermission)try{await E.requestPermission()}catch{}addEventListener('deviceorientation',ori);addEventListener('devicemotion',mov)}
 /* giro medido pela câmera entra aqui */
-export function porImagem(ang){if(!ang)return;const n=performance.now();somaF+=Math.abs(ang[0]);if(!tG)tG=n;else if(n-tG>2500){/* giroscópio que não acompanha a imagem é trocado por ela, como no Quarto VR */if(K.giro){if(!K.falso&&somaF>.45&&somaG<somaF*.25){K.livre.yaw=yawDe(H[hi].q);K.falso=true}else if(K.falso&&somaG>.3&&somaG>somaF*.5){K.falso=false;K.yaw0=volta(K.livre.yaw-(yA||0))}}somaF=somaG=0;tG=n}
+export function porImagem(ang){if(!ang)return;const n=performance.now();somaF+=Math.abs(ang[0]);if(!tG)tG=n;else if(n-tG>2500){/* giroscópio que não acompanha a imagem é trocado por ela, como no Quarto VR */if(K.giro){/* quem já provou que gira bem não é trocado: andar de lado também mexe a imagem */giroT+=somaG;if(!K.falso&&giroT<1.2&&!K.semArrasto&&somaF>.45&&somaG<somaF*.25){K.livre.yaw=yawDe(H[hi].q);K.falso=true}else if(K.falso&&somaG>.3&&somaG>somaF*.5){K.falso=false;K.yaw0=volta(K.livre.yaw-(yA||0))}}somaF=somaG=0;tG=n}
  if(K.giro){if(K.falso)K.livre.yaw=volta(K.livre.yaw-ang[0]);return}K.fonte='câmera';K.livre.yaw=volta(K.livre.yaw-ang[0]);if(!inc.ok)K.livre.pitch=lim(K.livre.pitch-ang[1],-1.3,1.3)}
 export function arrasta(dx,dy){if(K.raq||K.semArrasto)return;K.livre.yaw=volta(K.livre.yaw+dx);K.livre.pitch=lim(K.livre.pitch+dy,-1.4,1.4);if(K.giro){K.yaw0=volta(K.yaw0+dx)}}
 export const olhaPara=(yaw,pitch=0)=>{K.livre.yaw=yaw;K.livre.pitch=pitch};
