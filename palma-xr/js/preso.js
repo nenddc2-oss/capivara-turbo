@@ -5,7 +5,7 @@ import{V,cfg,salva,cabeca,lim,volta}from'./nucleo.js';
 import*as Cab from'./cabeca.js';import*as Cam from'./camera.js';import{M}from'./maos.js';import{TV,avisa,sujo,reancora,trazTela}from'./tela.js';import{Lugar,LW}from'./lugar.js';import{est,poe}from'./cenarios.js';
 const{K}=Cab,v3=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 export const P={modo:'',tem:null,espera:false,pos:v3(),alvo:v3(),visto:0,on:false,erro:'',ms:0,fps:0};
-const xr=navigator.xr;if(xr?.isSessionSupported)xr.isSessionSupported('immersive-ar').then(v=>{P.tem=!!v;sujo()}).catch(()=>{P.tem=false});else P.tem=false;
+const xr=navigator.xr;if(xr?.isSessionSupported)xr.isSessionSupported('immersive-ar').then(v=>{P.tem=!!v;sujo();P.aoSaber?.()}).catch(()=>{P.tem=false;P.aoSaber?.()});else P.tem=false;
 /* ---- realidade aumentada: só entrega a posição e a imagem da câmera; o desenho continua o mesmo de sempre, por cima ---- */
 let ses=null,gl=null,ref=null,liga_=null,pr=null,fbo=null,alvoT=null,W=0,H=0,pb=null,pend=null,nT=0,off=0,p0=null,vira=true,ancR=null,anc0=null,dAnc=v3(),lat=45,latE=null;
 const qa=new T.Quaternion(),qb=new T.Quaternion(),qg=new T.Quaternion(),pv=v3(),Y=v3(0,1,0),fr=v3(),cQ=document.createElement('canvas');let cg=null,im=null,im32=null;
