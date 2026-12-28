@@ -3,8 +3,11 @@ import{K,yawDe}from'../cabeca.js';import{cfg}from'../nucleo.js';import{T,V,cabec
 /* polegar abaixado sobre a mão: distância da ponta até o dedo do meio, que cai pela metade ou mais em qualquer pose */
 class Bate{constructor(){this.zera()}zera(){this.max=.72;this.alto=false;this.t=9}
  passo(v,dt){this.t+=dt;this.max=Math.max(.6,Math.min(1.25,Math.max(v,this.max*(1-dt*.15))));if(v>this.max*.78)this.alto=true;else if(this.alto&&v<this.max*.64){this.alto=false;if(this.t<.12)return false;this.t=0;return true}return false}}
-/* a mão em L da foto do senhor: indicador esticado, dedão aberto e os outros três dobrados (na foto: 0 · 1 · 1 · 1, dedão a 1,0 do indicador) */
+const a0=v3();/* a mão em L da foto do senhor: indicador esticado, dedão aberto e os outros três dobrados (na foto: 0 · 1 · 1 · 1, dedão a 1,0 do indicador) */
 export const maoEmL=m=>m.emL!==undefined?m.emL&&!m.pinca:m.dobra[1]<.38&&(m.dobra[2]+m.dobra[3]+m.dobra[4])/3>.6&&m.th>.58&&!m.pinca;
+/* jeito mais simples, para quem preferir: mão aberta com os dedos apontando para a frente */
+export const maoAFrente=m=>{const d=a0.subVectors(m.h[9],m.h[0]).normalize(),ab=m.emL!==undefined&&m.G?m.G[3]>(m.abA?.25:.5):(m.dobra[1]+m.dobra[2]+m.dobra[3])/3<.3;return m.abA=ab&&!m.pinca&&!m.punho&&d.z<.25&&m.palmaMim<(m.abA?.75:.6)};
+export const querAndar=m=>cfg.andar==='aberta'?maoAFrente(m):maoEmL(m);
 /* empurrão: a mão se afasta do rosto uns 4 cm ou mais em menos de 1 segundo. Vale a menor distância recente, e só arma de novo quando a mão volta */
 export class Empurra{constructor(){this.zera()}zera(){this.B=[];this.l=0;this.solto=true;this.pk=0;this.f=0}
  passo(z,dt,al,vale){this.l=vale?Math.min(1,this.l+dt):Math.max(0,this.l-dt*3);if(!this.l){this.B.length=0;this.solto=true;this.f=0;return null}
@@ -29,7 +32,7 @@ export class Anda{
  de(m){let h=this.H.get(m);if(!h)this.H.set(m,h={g:new Bate(),e:new Empurra(),n:0,t:9,ap:0,pi:false,al:v3(),mostra:0});return h}
  zera(m){const h=this.de(m);h.n=0;h.t=9;h.ap=0;h.g.zera();h.e.zera()}
  /* uma mão por quadro. aponta: a pose ou a arma já dizem que é para andar. Devolve true enquanto a mão está escolhendo o lugar */
- mao(m,dir,aponta,dt,novo,calada=false){const h=this.de(m),em=aponta&&maoEmL(m);/* o L parado não se confunde com agarrar: vale mesmo com uma coisa na mira */if(h.e.l>.16)calada=false;h.t+=dt;h.ap=aponta?Math.min(.6,h.ap+dt):Math.max(0,h.ap-dt*2);if(h.n&&h.t>1.7)h.n=0;
+ mao(m,dir,aponta,dt,novo,calada=false){const h=this.de(m),em=querAndar(m);aponta=aponta||em;/* o L parado não se confunde com agarrar: vale mesmo com uma coisa na mira */if(h.e.l>.16)calada=false;h.t+=dt;h.ap=aponta?Math.min(.6,h.ap+dt):Math.max(0,h.ap-dt*2);if(h.n&&h.t>1.7)h.n=0;
   let bat=h.g.passo(m.tm,dt);if(m.pinca&&!h.pi&&h.t>.15)bat=true;h.pi=m.pinca;if(bat&&h.n&&h.t<.13)bat=false;
   noChao(dir,d_,this.longe);this.ajeita(d_);
   if(novo||!h.vis)h.al.copy(d_);/* enquanto o polegar bate, o lugar quase não se mexe */else h.al.lerp(d_,1-Math.exp(-(h.n||h.e.f>.12?1.6:15)*dt));
